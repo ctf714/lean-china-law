@@ -11,32 +11,31 @@ Phase 1 Scope:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM_DIR = REPO_ROOT / "data" / "upstream" / "china-law"
+FLK_INDEX_PATH = REPO_ROOT / "data" / "upstream" / "status_index" / "flk_list.json"
+FLK_INDEX_URL = "https://raw.githubusercontent.com/whthomas/china-laws/main/new_list.json"
 MANIFEST_PATH = REPO_ROOT / "data" / "upstream" / "manifest.json"
 REPO_URL = "https://github.com/lexifina/china-law.git"
 
-# Sparse-checkout paths for Phase 1 clusters
+# Sparse-checkout paths for full central PRC legal corpus (Phase 2)
 SPARSE_PATHS = [
     "COVERAGE.md",
     "corpus.json",
+    "data",
     "宪法",
-    "法律/立法法",
-    "法律/民法典",
-    "法律/劳动合同法",
-    "法律/劳动法",
-    "法律/刑法",
-    "法律/公司法",
-    "法律/个人所得税法",
-    "行政法规/劳动合同法实施条例",
-    "行政法规/个人所得税法实施条例",
+    "法律",
+    "行政法规",
+    "监察法规",
     "部门规章/人力资源和社会保障部/劳务派遣暂行规定",
-    "司法解释/最高人民法院",
+    "司法解释",
     "修改和废止",
 ]
 
@@ -89,15 +88,26 @@ def fetch_sparse() -> str:
     )
     commit_date = date_res.stdout.strip()
 
+    FLK_INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not FLK_INDEX_PATH.exists():
+        print(f"[fetch] Downloading official FLK status index from {FLK_INDEX_URL}")
+        urllib.request.urlretrieve(FLK_INDEX_URL, FLK_INDEX_PATH)
+    flk_sha256 = hashlib.sha256(FLK_INDEX_PATH.read_bytes()).hexdigest()
+
     manifest = {
         "source": "lexifina/china-law",
         "url": "https://github.com/lexifina/china-law",
         "commit": commit,
         "commit_date": commit_date,
+        "flk_status_index": {
+            "source": "whthomas/china-laws (flk.npc.gov.cn mirror)",
+            "url": FLK_INDEX_URL,
+            "sha256": flk_sha256,
+        },
         "sparse_paths": SPARSE_PATHS,
     }
     MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[ok] Pinned lexifina/china-law @ {commit} ({commit_date})")
+    print(f"[ok] Pinned lexifina/china-law @ {commit} ({commit_date}), flk_list sha256={flk_sha256[:12]}")
     return commit
 
 

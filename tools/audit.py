@@ -109,7 +109,11 @@ def main() -> int:
     errs = scan_forbidden()
     core_theorems = [
         "CnLaw.Article.liveSub_implies_hasSub",
+        "CnLaw.FastArticle.liveSubAt_sound",
+        "CnLaw.FastAct.checkLiveRef_sound",
         "CnLaw.Ref.allOk_sound",
+        "CnLaw.allIndexedRefsOk_sound",
+        "CnLaw.allFastCertsHold_sound",
         "CnLaw.allFaultCertsVerified_sound",
         "Logic.Body.sound_iff_no_fault",
         "Logic.repeal_preserves_consistency",
@@ -123,12 +127,20 @@ def main() -> int:
         "Logic.Hierarchy.resolveClash_symm",
         "Logic.Grid.gridConsistent_iff_no_findContradiction",
         "Logic.Grid.gridComplete_iff_no_findGap",
+        "Logic.Controls.neg_dangling_article_rejected",
+        "Logic.Controls.neg_dangling_paragraph_rejected",
+        "Logic.Controls.neg_repealed_act_ref_rejected",
+        "Logic.Controls.neg_numbering_gap_caught",
+        "Logic.Controls.neg_duplicate_article_caught",
+        "Logic.Controls.neg_contradictory_rules_caught",
+        "Logic.Controls.neg_gap_in_rules_caught",
     ]
     # Add generated / domain theorems if modules exist
     if (REPO_ROOT / "CnLaw" / "Generated" / "Corpus.lean").exists():
         core_theorems.extend([
             "CnLaw.Generated.all_valid_refs_ok",
             "CnLaw.Generated.all_proved_faults_verified",
+            "CnLaw.Generated.all_norms_grounded",
         ])
     if (REPO_ROOT / "Logic" / "Labor" / "Probation.lean").exists():
         core_theorems.extend([

@@ -164,10 +164,17 @@ def _lean_str(s: str) -> str:
 
 
 def compile_ir_to_lean(norms: List[IRNorm], out_path: Path = OUT_LEAN_NORMS) -> None:
-    """Deterministically compile JSON IR norms into `CnLaw/Generated/Norms.lean`."""
+    """Deterministically compile JSON IR norms into `CnLaw/Generated/Norms.lean`
+    with direct-act O(1) grounding checks (imports only target shards)."""
+    stats_path = REPO_ROOT / "data" / "generated" / "phase2_stats.json"
+    st = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.exists() else {}
+    act_lean_names = st.get("act_lean_names", {})
+    act_shard_map = st.get("act_shard_map", {})
+    needed_shards = sorted({act_shard_map[n.act_id] for n in norms if n.act_id in act_shard_map})
+
     lines = [
         "import CnLaw.Kernel.Norm",
-        "import CnLaw.Generated.Acts",
+    ] + [f"import CnLaw.Generated.{s}" for s in needed_shards] + [
         "",
         "/-! Auto-generated L4 Typed Normative Rules compiled from Legal JSON IR (`tools/ir_pipeline.py`). -/",
         "",
@@ -185,9 +192,17 @@ def compile_ir_to_lean(norms: List[IRNorm], out_path: Path = OUT_LEAN_NORMS) -> 
         )
     lines.append("]")
     lines.append("")
-    lines.append(
-        "theorem all_norms_grounded : allNormsGrounded phase1Corpus extractedNorms = true := by decide"
-    )
+    checks = []
+    for n in norms:
+        lname = act_lean_names.get(n.act_id, "act_0000")
+        checks.append(
+            f"({lname}.id == {_lean_str(n.act_id)} && {lname}.status == .inForce && "
+            f"match {lname}.findArticle ({n.art_num}, {n.art_ext}) with | some a => a.liveSub {_lean_str(n.sub)} | none => false)"
+        )
+    lines.append("def extractedNormsGrounded : Bool :=")
+    lines.append("  " + " &&\n  ".join(checks) if checks else "  true")
+    lines.append("")
+    lines.append("theorem all_norms_grounded : extractedNormsGrounded = true := by decide")
     lines.append("")
     lines.append("end CnLaw.Generated")
     out_path.parent.mkdir(parents=True, exist_ok=True)

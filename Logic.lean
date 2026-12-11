@@ -4,3 +4,4 @@ import Logic.Kernel.Grid
 import Logic.Labor.Probation
 import Logic.Labor.Severance
 import Logic.Labor.HierarchyCases
+import Logic.Controls

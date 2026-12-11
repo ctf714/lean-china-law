@@ -1,5 +1,7 @@
 import CnLaw.Kernel.Norm
-import CnLaw.Generated.Acts
+import CnLaw.Generated.S00
+import CnLaw.Generated.S03
+import CnLaw.Generated.S05
 
 /-! Auto-generated L4 Typed Normative Rules compiled from Legal JSON IR (`tools/ir_pipeline.py`). -/
 
@@ -18,6 +20,18 @@ def extractedNorms : List NormEntry := [
   { id := "cn/dept/labor_dispatch#a4.1", actId := "cn/dept/labor_dispatch", artKey := (4, 0), sub := "k1", modality := .prohibition, subject := "用工单位", action := "使用的被派遣劳动者数量不得超过其用工总量的10%", openTexture := false, quote := "使用的被派遣劳动者数量不得超过其用工总量的10%。" },
 ]
 
-theorem all_norms_grounded : allNormsGrounded phase1Corpus extractedNorms = true := by decide
+def extractedNormsGrounded : Bool :=
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (19, 0) with | some a => a.liveSub "k1" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (19, 0) with | some a => a.liveSub "k2" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (19, 0) with | some a => a.liveSub "k3" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (47, 0) with | some a => a.liveSub "k1" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (47, 0) with | some a => a.liveSub "k2" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (66, 0) with | some a => a.liveSub "k2" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (66, 0) with | some a => a.liveSub "k3" | none => false) &&
+  (act_0067.id == "cn/law/labor_contract" && act_0067.status == .inForce && match act_0067.findArticle (87, 0) with | some a => a.liveSub "k1" | none => false) &&
+  (act_0411.id == "cn/reg/labor_contract_impl" && act_0411.status == .inForce && match act_0411.findArticle (25, 0) with | some a => a.liveSub "k1" | none => false) &&
+  (act_0295.id == "cn/dept/labor_dispatch" && act_0295.status == .inForce && match act_0295.findArticle (4, 0) with | some a => a.liveSub "k1" | none => false)
+
+theorem all_norms_grounded : extractedNormsGrounded = true := by decide
 
 end CnLaw.Generated

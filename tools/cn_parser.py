@@ -107,6 +107,7 @@ class ExtractedRef:
     dst_sub: str
     syntax: str                # internalRelative | internalExplicit | externalExplicit | externalActLevel
     quote: str
+    full_para_text: str = ""
 
 
 @dataclass
@@ -399,6 +400,7 @@ def extract_refs_for_act(act: ParsedAct, title_index: Dict[str, str]) -> List[Ex
                     dst_sub=f"k{dst_k}" if dst_k else "",
                     syntax="externalExplicit",
                     quote=quote,
+                    full_para_text=txt,
                 ))
                 for cn, ce, ck, _ in chained:
                     refs.append(ExtractedRef(
@@ -411,6 +413,7 @@ def extract_refs_for_act(act: ParsedAct, title_index: Dict[str, str]) -> List[Ex
                         dst_sub=f"k{ck}" if ck else "",
                         syntax="externalExplicit",
                         quote=quote,
+                        full_para_text=txt,
                     ))
 
             # 1b. Bare-title external explicit (very common in SPC judicial interpretations & impl. regs)
@@ -445,6 +448,7 @@ def extract_refs_for_act(act: ParsedAct, title_index: Dict[str, str]) -> List[Ex
                         dst_sub=f"k{dst_k}" if dst_k else "",
                         syntax="externalExplicit",
                         quote=quote,
+                        full_para_text=txt,
                     ))
                     for cn, ce, ck, _ in chained:
                         refs.append(ExtractedRef(
@@ -457,6 +461,7 @@ def extract_refs_for_act(act: ParsedAct, title_index: Dict[str, str]) -> List[Ex
                             dst_sub=f"k{ck}" if ck else "",
                             syntax="externalExplicit",
                             quote=quote,
+                            full_para_text=txt,
                         ))
 
             # 2. External act-level: 《XX法》 (not immediately followed by 第X条)
@@ -476,6 +481,7 @@ def extract_refs_for_act(act: ParsedAct, title_index: Dict[str, str]) -> List[Ex
                         dst_sub="",
                         syntax="externalActLevel",
                         quote=_snippet(txt, m.start(), m.end()),
+                        full_para_text=txt,
                     ))
 
             # 3. Internal explicit: 本法/本条例/本规定/本解释 第X条(第Y款)(、第Z条...)

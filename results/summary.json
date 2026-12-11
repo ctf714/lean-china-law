@@ -3,25 +3,91 @@
   "as_of": "2026-12-10",
   "upstream_commit": "8cfb75cfc5f3fb8a27e225d57c8d5203f5c9c90f",
   "corpus": {
-    "acts_total": 31,
-    "acts_in_force": 22,
-    "acts_repealed_stubs": 9,
-    "articles_total": 3112,
-    "subdivisions_total": 6273,
-    "valid_refs_kernel_proved": 1026,
-    "out_of_scope_external_refs": 15
+    "acts_total": 1327,
+    "acts_in_force": 1215,
+    "acts_repealed_stubs": 112,
+    "articles_total": 55026,
+    "subdivisions_total": 118932,
+    "valid_refs_kernel_proved": 11252,
+    "repeal_or_transition_refs_excluded": 64,
+    "out_of_scope_external_refs": 130
   },
-  "faults_total": 1,
+  "faults_total": 650,
   "by_family": {
-    "logic": 1
+    "logic": 1,
+    "outdated": 485,
+    "reference": 164
   },
   "by_kind": {
-    "invertedRule": 1
+    "danglingRef": 63,
+    "invertedRule": 1,
+    "refToInactive": 100,
+    "staleName": 485,
+    "wrongReference": 1
   },
   "by_basis": {
-    "proved": 1
+    "mechanical": 485,
+    "proved": 165
   },
   "by_family_and_basis": {
-    "logic:proved": 1
+    "logic:proved": 1,
+    "outdated:mechanical": 485,
+    "reference:proved": 164
+  },
+  "precision_audit": {
+    "logic:proved": {
+      "sampled": 1,
+      "right": 1,
+      "wrong": 0,
+      "unsure": 0,
+      "precision": 1.0,
+      "ci95": [
+        0.2065,
+        1.0
+      ]
+    },
+    "outdated:mechanical": {
+      "sampled": 30,
+      "right": 30,
+      "wrong": 0,
+      "unsure": 0,
+      "precision": 1.0,
+      "ci95": [
+        0.8865,
+        1.0
+      ]
+    },
+    "reference:proved": {
+      "sampled": 30,
+      "right": 28,
+      "wrong": 1,
+      "unsure": 1,
+      "precision": 0.9655,
+      "ci95": [
+        0.8282,
+        0.9939
+      ]
+    },
+    "overall": {
+      "sampled": 61,
+      "right": 59,
+      "wrong": 1,
+      "unsure": 1,
+      "precision": 0.9833,
+      "ci95": [
+        0.9114,
+        0.9971
+      ]
+    }
+  },
+  "seeded_fault_recall": {
+    "test_suite": "tests/test_seeded_recall.py",
+    "seeded_faults": 6,
+    "caught": 6,
+    "recall": 1.0
+  },
+  "negative_controls": {
+    "lean_module": "Logic.Controls",
+    "controls_proved": 7
   }
 }

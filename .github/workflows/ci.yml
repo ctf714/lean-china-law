@@ -1,4 +1,4 @@
-name: CI (Lean 4 Kernel + Zero-Trust Axiom Audit + Pytest)
+name: CI (Lean 4 Full Central Corpus + Zero-Trust Axiom Audit + Pytest)
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       - name: Install Python test dependency
         run: python -m pip install --upgrade pip pytest
 
-      - name: Run Python parser & IR pipeline unit tests
+      - name: Run Python parser, IR & seeded-fault recall tests
         run: pytest tests/ -v
 
       - name: Install Lean 4 toolchain via elan
@@ -29,8 +29,13 @@ jobs:
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
 
-      - name: Build Lean 4 libraries (CnLaw + Logic)
-        run: lake build
+      - name: Build Lean 4 core & sharded Central PRC modules (low-RAM wave build)
+        run: |
+          lake build CnLaw.Kernel.Basic CnLaw.Kernel.Fault CnLaw.Kernel.Norm
+          for i in $(seq -w 0 16); do
+            lake build "CnLaw.Generated.S${i}"
+          done
+          lake build
 
       - name: Run zero-trust sorry / native_decide / standard-axiom audit
         run: python tools/audit.py

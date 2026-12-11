@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """
-Phase 1 Deterministic Compiler: `lexifina/china-law` Markdown -> Lean 4 modules.
-
-Generates:
-  - CnLaw/Generated/Acts.lean    (L1: all 30 Phase 1 acts & article/paragraph/item trees)
-  - CnLaw/Generated/Refs.lean    (L2: all in-corpus valid cross-references + `decide` proofs)
-  - CnLaw/Generated/Faults.lean  (L3: kernel-proved structural faults + mechanical stale-organ faults)
-  - CnLaw/Generated/Corpus.lean  (umbrella import + aggregate theorems)
-  - data/generated/phase1_stats.json (structured statistics for export_results.py & paper tables)
+Phase 2 Full-Central-PRC Deterministic Compiler (`v0.2`):
+`lexifina/china-law` + official `flk.npc.gov.cn` status index -> ultra-low-RAM
+sharded Lean 4 modules (`S00..SXX`, ~80 acts per shard) where EVERY valid
+cross-reference is proved inside its target act's own shard via `decide`,
+with zero monolithic corpus array and zero `sorry` / `native_decide`.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import re
 import sys
-from dataclasses import asdict
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -27,297 +25,170 @@ from tools.cn_parser import (
     ParsedAct,
     build_title_index,
     extract_refs_for_act,
+    normalize_title,
     parse_act_dir,
     scan_obsolete_organs,
 )
 
 UPSTREAM_DIR = REPO_ROOT / "data" / "upstream" / "china-law"
+FLK_INDEX_PATH = REPO_ROOT / "data" / "upstream" / "status_index" / "flk_list.json"
 GEN_LEAN_DIR = REPO_ROOT / "CnLaw" / "Generated"
 GEN_DATA_DIR = REPO_ROOT / "data" / "generated"
 
-# Curated Phase 1 Registry (Cluster A + Cluster B + core cross-referenced laws)
-# Every in-force status is explicitly verified to eliminate repealed-act false positives.
-IN_FORCE_SPECS: List[dict] = [
-    # Constitutional & Legislation hierarchy anchor
-    {
-        "act_id": "cn/const/1982",
-        "lean_name": "act_constitution",
-        "title": "中华人民共和国宪法",
-        "aliases": ["宪法"],
-        "tier": "constitution",
-        "enacted_on": 20180311,
-        "rel_dir": "宪法",
-        "cluster": "Core",
-    },
-    {
-        "act_id": "cn/law/legislation",
-        "lean_name": "act_legislation_law",
-        "title": "中华人民共和国立法法",
-        "aliases": ["立法法"],
-        "tier": "npcLaw",
-        "enacted_on": 20230315,
-        "rel_dir": "法律/立法法",
-        "cluster": "Core",
-    },
-    # Cluster A: Civil Code + 9 official in-force SPC Civil Code Judicial Interpretations
-    {
-        "act_id": "cn/law/civil_code",
-        "lean_name": "act_civil_code",
-        "title": "中华人民共和国民法典",
-        "aliases": ["民法典"],
-        "tier": "npcLaw",
-        "enacted_on": 20210101,
-        "rel_dir": "法律/民法典",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_general",
-        "lean_name": "act_ji_civil_general",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释",
-        "aliases": ["民法典总则编司法解释"],
-        "tier": "judicialInterp",
-        "enacted_on": 20220301,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_property_1",
-        "lean_name": "act_ji_civil_property_1",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》物权编的解释（一）",
-        "aliases": ["民法典物权编司法解释（一）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》物权编的解释（一）",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_contract_gen",
-        "lean_name": "act_ji_civil_contract_gen",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
-        "aliases": ["民法典合同编通则司法解释"],
-        "tier": "judicialInterp",
-        "enacted_on": 20231205,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_marriage_1",
-        "lean_name": "act_ji_civil_marriage_1",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）",
-        "aliases": ["民法典婚姻家庭编司法解释（一）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_marriage_2",
-        "lean_name": "act_ji_civil_marriage_2",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（二）",
-        "aliases": ["民法典婚姻家庭编司法解释（二）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20250201,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（二）",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_succession_1",
-        "lean_name": "act_ji_civil_succession_1",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》继承编的解释（一）",
-        "aliases": ["民法典继承编司法解释（一）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》继承编的解释（一）",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_tort_1",
-        "lean_name": "act_ji_civil_tort_1",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》侵权责任编的解释（一）",
-        "aliases": ["民法典侵权责任编司法解释（一）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20240927,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》侵权责任编的解释（一）",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_security",
-        "lean_name": "act_ji_civil_security",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释",
-        "aliases": ["民法典担保制度司法解释"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释",
-        "cluster": "ClusterA",
-    },
-    {
-        "act_id": "cn/ji/civil_temporal",
-        "lean_name": "act_ji_civil_temporal",
-        "title": "最高人民法院关于适用《中华人民共和国民法典》时间效力的若干规定",
-        "aliases": ["民法典时间效力规定"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于适用《中华人民共和国民法典》时间效力的若干规定",
-        "cluster": "ClusterA",
-    },
-    # Cluster B: 4-tier Labor Law stack (Law -> AdminReg -> DeptRule -> JudicialInterp)
-    {
-        "act_id": "cn/law/labor_contract",
-        "lean_name": "act_labor_contract",
-        "title": "中华人民共和国劳动合同法",
-        "aliases": ["劳动合同法"],
-        "tier": "npcscLaw",
-        "enacted_on": 20130701,
-        "rel_dir": "法律/劳动合同法",
-        "cluster": "ClusterB",
-    },
-    {
-        "act_id": "cn/law/labor",
-        "lean_name": "act_labor",
-        "title": "中华人民共和国劳动法",
-        "aliases": ["劳动法"],
-        "tier": "npcscLaw",
-        "enacted_on": 20181229,
-        "rel_dir": "法律/劳动法",
-        "cluster": "ClusterB",
-    },
-    {
-        "act_id": "cn/reg/labor_contract_impl",
-        "lean_name": "act_labor_contract_impl",
-        "title": "中华人民共和国劳动合同法实施条例",
-        "aliases": ["劳动合同法实施条例"],
-        "tier": "adminReg",
-        "enacted_on": 20080918,
-        "rel_dir": "行政法规/劳动合同法实施条例",
-        "cluster": "ClusterB",
-    },
-    {
-        "act_id": "cn/dept/labor_dispatch",
-        "lean_name": "act_labor_dispatch",
-        "title": "劳务派遣暂行规定",
-        "aliases": ["劳务派遣暂行规定"],
-        "tier": "deptRule",
-        "enacted_on": 20140301,
-        "rel_dir": "部门规章/人力资源和社会保障部/劳务派遣暂行规定",
-        "cluster": "ClusterB",
-    },
-    {
-        "act_id": "cn/ji/labor_dispute_1",
-        "lean_name": "act_ji_labor_dispute_1",
-        "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（一）",
-        "aliases": ["劳动争议司法解释（一）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20210101,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于审理劳动争议案件适用法律问题的解释（一）",
-        "cluster": "ClusterB",
-    },
-    {
-        "act_id": "cn/ji/labor_dispute_2",
-        "lean_name": "act_ji_labor_dispute_2",
-        "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（二）",
-        "aliases": ["劳动争议司法解释（二）"],
-        "tier": "judicialInterp",
-        "enacted_on": 20250901,
-        "rel_dir": "司法解释/最高人民法院/最高人民法院关于审理劳动争议案件适用法律问题的解释（二）",
-        "cluster": "ClusterB",
-    },
-    # Additional high-impact core laws for broader cross-reference coverage
-    {
-        "act_id": "cn/law/criminal",
-        "lean_name": "act_criminal_law",
-        "title": "中华人民共和国刑法",
-        "aliases": ["刑法"],
-        "tier": "npcLaw",
-        "enacted_on": 20240301,
-        "rel_dir": "法律/刑法",
-        "cluster": "Core",
-    },
-    {
-        "act_id": "cn/law/company",
-        "lean_name": "act_company_law",
-        "title": "中华人民共和国公司法",
-        "aliases": ["公司法"],
-        "tier": "npcscLaw",
-        "enacted_on": 20240701,
-        "rel_dir": "法律/公司法",
-        "cluster": "Core",
-    },
-    {
-        "act_id": "cn/law/iit",
-        "lean_name": "act_iit_law",
-        "title": "中华人民共和国个人所得税法",
-        "aliases": ["个人所得税法"],
-        "tier": "npcscLaw",
-        "enacted_on": 20190101,
-        "rel_dir": "法律/个人所得税法",
-        "cluster": "Core",
-    },
-    {
-        "act_id": "cn/reg/iit_impl",
-        "lean_name": "act_iit_impl",
-        "title": "中华人民共和国个人所得税法实施条例",
-        "aliases": ["个人所得税法实施条例"],
-        "tier": "adminReg",
-        "enacted_on": 20190101,
-        "rel_dir": "行政法规/个人所得税法实施条例",
-        "cluster": "Core",
-    },
-]
+SHARD_SIZE = 80
 
-# The 9 civil statutes explicitly repealed by Civil Code Art. 1260 on 2021-01-01
-REPEALED_CIVIL_STUBS: List[dict] = [
-    {"act_id": "cn/repealed/marriage_1980", "lean_name": "stub_marriage_law", "title": "中华人民共和国婚姻法", "aliases": ["婚姻法"], "tier": "npcLaw", "enacted_on": 19810101},
-    {"act_id": "cn/repealed/succession_1985", "lean_name": "stub_succession_law", "title": "中华人民共和国继承法", "aliases": ["继承法"], "tier": "npcLaw", "enacted_on": 19851001},
-    {"act_id": "cn/repealed/general_principles_1986", "lean_name": "stub_gpcl_1986", "title": "中华人民共和国民法通则", "aliases": ["民法通则"], "tier": "npcLaw", "enacted_on": 19870101},
-    {"act_id": "cn/repealed/adoption_1991", "lean_name": "stub_adoption_law", "title": "中华人民共和国收养法", "aliases": ["收养法"], "tier": "npcscLaw", "enacted_on": 19920401},
-    {"act_id": "cn/repealed/guarantee_1995", "lean_name": "stub_guarantee_law", "title": "中华人民共和国担保法", "aliases": ["担保法"], "tier": "npcscLaw", "enacted_on": 19951001},
-    {"act_id": "cn/repealed/contract_1999", "lean_name": "stub_contract_law", "title": "中华人民共和国合同法", "aliases": ["合同法"], "tier": "npcLaw", "enacted_on": 19991001},
-    {"act_id": "cn/repealed/property_2007", "lean_name": "stub_property_law", "title": "中华人民共和国物权法", "aliases": ["物权法"], "tier": "npcLaw", "enacted_on": 20071001},
-    {"act_id": "cn/repealed/tort_2009", "lean_name": "stub_tort_law", "title": "中华人民共和国侵权责任法", "aliases": ["侵权责任法"], "tier": "npcscLaw", "enacted_on": 20100701},
-    {"act_id": "cn/repealed/general_provisions_2017", "lean_name": "stub_civil_general_2017", "title": "中华人民共和国民法总则", "aliases": ["民法总则"], "tier": "npcLaw", "enacted_on": 20171001},
-]
+# Explicit repeal / transitional-effect phrasing checked on the FULL paragraph text
+RE_REPEAL_OR_TRANSITION = re.compile(
+    r"同时废止|予以废止|相应废止|同时失效|废止[。；]|不再适用|施行前[的，]|"
+    r"尚未审结|以前订立|以前发生|之前签订|之前发生|原《|已废止"
+)
 
 
 def lean_str(s: str) -> str:
-    """Escape a Python string as a valid Lean 4 string literal."""
     s = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "")
     return f'"{s}"'
 
 
-def load_phase1_acts() -> Tuple[List[ParsedAct], Dict[str, dict]]:
+def flk_official_url(bbbs: Optional[str], fallback_rel: str, commit: str) -> str:
+    if bbbs:
+        b64 = base64.b64encode(bbbs.encode("utf-8")).decode("ascii")
+        return f"https://flk.npc.gov.cn/detail2.html?{b64}"
+    if fallback_rel:
+        return f"https://github.com/lexifina/china-law/tree/{commit}/{fallback_rel}"
+    return "https://github.com/lexifina/china-law"
+
+
+def load_full_central_corpus() -> Tuple[List[ParsedAct], Dict[str, dict]]:
+    """Load all official in-force central PRC acts from `china-law` aligned with `flk_list.json`."""
+    flk_rows = json.loads(FLK_INDEX_PATH.read_text(encoding="utf-8"))["rows"]
+
+    active_by_norm: Dict[str, dict] = {}
+    repealed_by_norm: Dict[str, dict] = {}
+    for r in flk_rows:
+        flxz = r.get("flxz")
+        if flxz not in ("宪法", "法律", "行政法规", "监察法规", "司法解释"):
+            continue
+        title = (r.get("title") or "").strip()
+        norm = normalize_title(title)
+        sxx = r.get("sxx")
+        if sxx == 3:
+            prev = active_by_norm.get(norm)
+            if not prev or (r.get("sxrq") or "") > (prev.get("sxrq") or ""):
+                active_by_norm[norm] = r
+        elif sxx == 1:
+            prev = repealed_by_norm.get(norm)
+            if not prev or (r.get("sxrq") or "") > (prev.get("sxrq") or ""):
+                repealed_by_norm[norm] = r
+
+    strict_repealed = {k: v for k, v in repealed_by_norm.items() if k not in active_by_norm}
+
     acts: List[ParsedAct] = []
     meta_map: Dict[str, dict] = {}
-    for spec in IN_FORCE_SPECS:
-        act_dir = UPSTREAM_DIR / spec["rel_dir"]
-        if not act_dir.exists():
-            print(f"[warn] Missing directory for {spec['act_id']}: {act_dir}")
-            continue
-        act = parse_act_dir(
-            act_dir=act_dir,
-            act_id=spec["act_id"],
-            title=spec["title"],
-            tier=spec["tier"],
-            enacted_on=spec["enacted_on"],
-            status="inForce",
-            short_aliases=spec["aliases"],
-            source_rel=spec["rel_dir"],
-        )
-        acts.append(act)
-        meta_map[spec["act_id"]] = spec
 
-    for stub in REPEALED_CIVIL_STUBS:
-        act = ParsedAct(
-            act_id=stub["act_id"],
-            title=stub["title"],
-            short_aliases=[stub["title"]] + stub["aliases"],
-            tier=stub["tier"],
-            enacted_on=stub["enacted_on"],
+    # 1. Constitution
+    const_dir = UPSTREAM_DIR / "宪法"
+    if const_dir.exists():
+        c_rec = active_by_norm.get("宪法", {})
+        c_act = parse_act_dir(
+            const_dir, "cn/const/1982", "中华人民共和国宪法", "constitution",
+            20180311, "inForce", ["中华人民共和国宪法", "宪法"], "宪法",
+        )
+        acts.append(c_act)
+        meta_map[c_act.act_id] = {
+            "bbbs": c_rec.get("bbbs"),
+            "flxz": "宪法",
+            "sxrq": "2018-03-11",
+        }
+
+    CANONICAL_IDS = {
+        "民法典": "cn/law/civil_code",
+        "刑法": "cn/law/criminal",
+        "立法法": "cn/law/legislation",
+        "劳动合同法": "cn/law/labor_contract",
+        "劳动法": "cn/law/labor",
+        "公司法": "cn/law/company",
+        "个人所得税法": "cn/law/iit",
+        "劳动合同法实施条例": "cn/reg/labor_contract_impl",
+        "个人所得税法实施条例": "cn/reg/iit_impl",
+        "劳务派遣暂行规定": "cn/dept/labor_dispatch",
+        "最高人民法院关于审理劳动争议案件适用法律问题的解释（一）": "cn/ji/labor_dispute_1",
+        "最高人民法院关于审理劳动争议案件适用法律问题的解释（二）": "cn/ji/labor_dispute_2",
+    }
+
+    seen_ids: set[str] = {a.act_id for a in acts}
+
+    def ingest_folder(base_rel: str, default_tier: str) -> None:
+        base = UPSTREAM_DIR / base_rel
+        if not base.exists():
+            return
+        seq = 0
+        for d in sorted(base.iterdir()):
+            if not d.is_dir():
+                continue
+            norm = normalize_title(d.name)
+            rec = active_by_norm.get(norm)
+            if not rec:
+                if norm == "劳务派遣暂行规定":
+                    rec = {"title": "劳务派遣暂行规定", "flxz": "部门规章", "sxrq": "2014-03-01", "bbbs": None}
+                else:
+                    continue
+            seq += 1
+            title = rec["title"]
+            flxz = rec.get("flxz", "")
+            tier = default_tier
+            if flxz == "法律":
+                tier = "npcLaw" if rec.get("zdjgName") == "全国人民代表大会" else "npcscLaw"
+            sxrq_str = rec.get("sxrq") or "2000-01-01"
+            sxrq_int = int(sxrq_str.replace("-", "")[:8]) if sxrq_str[:4].isdigit() else 20000101
+            aid = CANONICAL_IDS.get(norm) or f"cn/{tier}/{base_rel.split('/')[-1]}_{seq:04d}"
+            if aid in seen_ids:
+                continue
+            rel = str(d.relative_to(UPSTREAM_DIR)).replace("\\", "/")
+            aliases = list(dict.fromkeys([title, d.name, norm]))
+            act = parse_act_dir(d, aid, title, tier, sxrq_int, "inForce", aliases, rel)
+            if not act.articles:
+                continue
+            seen_ids.add(aid)
+            acts.append(act)
+            meta_map[aid] = {
+                "bbbs": rec.get("bbbs"),
+                "flxz": flxz,
+                "sxrq": sxrq_str,
+            }
+
+    ingest_folder("法律", "npcscLaw")
+    ingest_folder("监察法规", "supervisionReg")
+    ingest_folder("部门规章/人力资源和社会保障部", "deptRule")
+    ingest_folder("行政法规", "adminReg")
+    ingest_folder("司法解释/最高人民法院", "judicialInterp")
+    ingest_folder("司法解释/最高人民检察院", "judicialInterp")
+
+    rep_seq = 0
+    for norm, rec in sorted(strict_repealed.items()):
+        if rec["flxz"] not in ("法律", "行政法规"):
+            continue
+        if len(norm) < 3:
+            continue
+        rep_seq += 1
+        title = rec["title"]
+        tier = "npcLaw" if rec["flxz"] == "法律" else "adminReg"
+        aid = f"cn/repealed/{rep_seq:04d}"
+        stub = ParsedAct(
+            act_id=aid,
+            title=title,
+            short_aliases=list(dict.fromkeys([title, norm])),
+            tier=tier,
+            enacted_on=19900101,
             status="repealed",
-            source_rel="repealed/civil_code_art1260",
+            source_rel="repealed",
             articles=[],
         )
-        acts.append(act)
-        meta_map[stub["act_id"]] = stub
+        acts.append(stub)
+        meta_map[aid] = {
+            "bbbs": rec.get("bbbs"),
+            "flxz": rec["flxz"],
+            "sxrq": rec.get("sxrq") or "",
+        }
 
     return acts, meta_map
 
@@ -325,25 +196,33 @@ def load_phase1_acts() -> Tuple[List[ParsedAct], Dict[str, dict]]:
 def classify_references(
     acts: List[ParsedAct],
     all_refs: List[ExtractedRef],
-) -> Tuple[List[ExtractedRef], List[dict], List[ExtractedRef]]:
-    """Split extracted refs into:
-    1. valid_refs (in-corpus target exists & is inForce -> Lean `Ref.ok` theorem)
-    2. proved_faults (in-corpus target repealed, missing article, or missing paragraph -> Lean `StructuralCert`)
-    3. out_of_scope_refs (external act not in Phase 1 registry -> counted transparently, NEVER falsely flagged)
-    """
+    act_lean_names: Optional[Dict[str, str]] = None,
+) -> Tuple[List[dict], List[dict], List[ExtractedRef], int]:
+    """Classify extracted citations with full-paragraph repeal-clause filtering."""
     act_by_id = {a.act_id: a for a in acts}
-    art_map: Dict[str, Dict[Tuple[int, int], set[str]]] = {}
-    art_status: Dict[str, Dict[Tuple[int, int], str]] = {}
-    for a in acts:
-        art_map[a.act_id] = {}
-        art_status[a.act_id] = {}
-        for art in a.articles:
-            art_map[a.act_id][art.key] = {s.path for s in art.subs if s.status == "inForce"}
-            art_status[a.act_id][art.key] = art.status
+    if act_lean_names is None:
+        act_lean_names = {a.act_id: f"act_{i:04d}" for i, a in enumerate(acts)}
 
-    valid_refs: List[ExtractedRef] = []
+    art_idx_map: Dict[str, Dict[Tuple[int, int], int]] = {}
+    sub_idx_map: Dict[str, Dict[Tuple[int, int], Dict[str, int]]] = {}
+    art_status_map: Dict[str, Dict[Tuple[int, int], str]] = {}
+
+    for a in acts:
+        art_idx_map[a.act_id] = {}
+        sub_idx_map[a.act_id] = {}
+        art_status_map[a.act_id] = {}
+        for ai, art in enumerate(a.articles):
+            if art.key not in art_idx_map[a.act_id]:
+                art_idx_map[a.act_id][art.key] = ai
+                art_status_map[a.act_id][art.key] = art.status
+                sub_idx_map[a.act_id][art.key] = {
+                    s.path: si for si, s in enumerate(art.subs) if s.status == "inForce"
+                }
+
+    valid_indexed: List[dict] = []
     proved_faults: List[dict] = []
     out_of_scope: List[ExtractedRef] = []
+    repeal_skipped = 0
     fault_seq = 0
 
     for r in all_refs:
@@ -352,14 +231,14 @@ def classify_references(
             continue
 
         dst = act_by_id[r.dst_act]
-        # Case 1: Target act is repealed (e.g. pre-2021 civil law stub)
-        # Note: Civil Code Art. 1260 explicitly announces the repeal of the 9 old laws,
-        # and Civil Code Temporal Effect Provisions (时间效力规定) intentionally govern old vs new transition!
-        # We exclude those two statutory repeal/transition clauses from being falsely flagged as faults.
+        dst_lean = act_lean_names[r.dst_act]
+        src_title = act_by_id[r.src_act].title
+
+        # Case 1: Target act is officially repealed (`sxx == 1`)
         if dst.status != "inForce":
-            if (r.src_act == "cn/law/civil_code" and r.src_key == (1260, 0)) or r.src_act == "cn/ji/civil_temporal":
-                # Intentional repeal clause or transitional-effect rule: skip as valid historical reference
-                out_of_scope.append(r)
+            check_text = r.full_para_text or r.quote
+            if RE_REPEAL_OR_TRANSITION.search(check_text) or "时间效力" in src_title:
+                repeal_skipped += 1
                 continue
             fault_seq += 1
             proved_faults.append({
@@ -367,289 +246,345 @@ def classify_references(
                 "kind": "refToInactive",
                 "basis": "proved",
                 "src_act": r.src_act,
-                "src_key": r.src_key,
+                "dst_act": r.dst_act,
+                "src_key": list(r.src_key),
                 "src_sub": r.src_sub,
                 "target_citation": f"《{dst.title}》" + (f"第{r.dst_key[0]}条" if r.dst_key else ""),
                 "words": r.quote,
-                "explanation": f"现行有效条文仍引用已废止法律《{dst.title}》（2021年1月1日随《民法典》第1260条废止）",
-                "cert_lean": f"StructuralCert.actInactive {lean_str(r.dst_act)}",
+                "explanation": f"现行有效条文仍引用国家法律法规数据库标为已废止的《{dst.title}》",
+                "check_expr": f"{dst_lean}.checkInactive",
             })
             continue
 
-        # Case 2: Act-level citation to an in-force act -> valid!
+        # Case 2: Whole-act reference to an in-force act -> valid
         if r.dst_key is None:
-            valid_refs.append(r)
+            valid_indexed.append({
+                "src_act": r.src_act,
+                "dst_act": r.dst_act,
+                "dst_lean": dst_lean,
+                "dstKey": None,
+                "dstArtIdx": None,
+                "dstSub": "",
+                "dstSubIdx": None,
+            })
             continue
 
         # Case 3: Target article missing in an in-force act
-        if r.dst_key not in art_map[r.dst_act]:
+        if r.dst_key not in art_idx_map[r.dst_act]:
             fault_seq += 1
             proved_faults.append({
                 "id": f"CN-REF-{fault_seq:04d}",
                 "kind": "danglingRef",
                 "basis": "proved",
                 "src_act": r.src_act,
-                "src_key": r.src_key,
+                "dst_act": r.dst_act,
+                "src_key": list(r.src_key),
                 "src_sub": r.src_sub,
                 "target_citation": f"《{dst.title}》第{r.dst_key[0]}条" + (f"之{r.dst_key[1]}" if r.dst_key[1] else ""),
                 "words": r.quote,
-                "explanation": f"被引用的条文在现行《{dst.title}》结构中不存在",
-                "cert_lean": f"StructuralCert.articleMissing {lean_str(r.dst_act)} ({r.dst_key[0]}, {r.dst_key[1]})",
+                "explanation": f"被引用的条文在现行《{dst.title}》中不存在（常见于上位法修订重排条号后下位法未同步调整）",
+                "check_expr": f"{dst_lean}.checkArticleMissing ({r.dst_key[0]}, {r.dst_key[1]})",
             })
             continue
 
-        # Case 4: Target article exists, check if target article itself is repealed
-        if art_status[r.dst_act][r.dst_key] != "inForce":
+        target_art_idx = art_idx_map[r.dst_act][r.dst_key]
+
+        # Case 4: Target article itself is marked deleted/repealed inside an in-force act
+        if art_status_map[r.dst_act][r.dst_key] != "inForce":
             fault_seq += 1
             proved_faults.append({
                 "id": f"CN-REF-{fault_seq:04d}",
                 "kind": "refToInactive",
                 "basis": "proved",
                 "src_act": r.src_act,
-                "src_key": r.src_key,
+                "dst_act": r.dst_act,
+                "src_key": list(r.src_key),
                 "src_sub": r.src_sub,
                 "target_citation": f"《{dst.title}》第{r.dst_key[0]}条",
                 "words": r.quote,
                 "explanation": f"被引用的《{dst.title}》第{r.dst_key[0]}条已标记删除/废止",
-                "cert_lean": f"StructuralCert.subMissing {lean_str(r.dst_act)} ({r.dst_key[0]}, {r.dst_key[1]}) {lean_str(r.dst_sub or 'k1')}",
+                "check_expr": f"{dst_lean}.checkArtInactive ({r.dst_key[0]}, {r.dst_key[1]}) {target_art_idx}",
             })
             continue
 
-        # Case 5: Target subdivision (`款`) specified -> check existence
-        if r.dst_sub and r.dst_sub not in art_map[r.dst_act][r.dst_key]:
-            fault_seq += 1
-            proved_faults.append({
-                "id": f"CN-REF-{fault_seq:04d}",
-                "kind": "danglingRef",
-                "basis": "proved",
-                "src_act": r.src_act,
-                "src_key": r.src_key,
-                "src_sub": r.src_sub,
-                "target_citation": f"《{dst.title}》第{r.dst_key[0]}条({r.dst_sub})",
-                "words": r.quote,
-                "explanation": f"被引用的款/项路径 `{r.dst_sub}` 超出《{dst.title}》第{r.dst_key[0]}条实际分段结构",
-                "cert_lean": f"StructuralCert.subMissing {lean_str(r.dst_act)} ({r.dst_key[0]}, {r.dst_key[1]}) {lean_str(r.dst_sub)}",
-            })
-            continue
+        # Case 5: Target subdivision (`款`) missing / out-of-bounds
+        if r.dst_sub:
+            sub_idx = sub_idx_map[r.dst_act][r.dst_key].get(r.dst_sub)
+            if sub_idx is None:
+                fault_seq += 1
+                is_level_slip = r.dst_sub == "k0_invalid" and "/x" in r.src_sub
+                kind = "wrongReference" if is_level_slip else "danglingRef"
+                expl = (
+                    "第一款所属项内使用“前款”但不存在更早款次（疑似误将“前项”写为“前款”）"
+                    if is_level_slip
+                    else f"被引用的款路径 `{r.dst_sub}` 超出《{dst.title}》第{r.dst_key[0]}条现行分段数（常见于上位法修订后款号漂移）"
+                )
+                proved_faults.append({
+                    "id": f"CN-REF-{fault_seq:04d}",
+                    "kind": kind,
+                    "basis": "proved",
+                    "src_act": r.src_act,
+                    "dst_act": r.dst_act,
+                    "src_key": list(r.src_key),
+                    "src_sub": r.src_sub,
+                    "target_citation": f"《{dst.title}》第{r.dst_key[0]}条({r.dst_sub})",
+                    "words": r.quote,
+                    "explanation": expl,
+                    "check_expr": (
+                        f"{dst_lean}.checkSubMissing ({r.dst_key[0]}, {r.dst_key[1]}) "
+                        f"{target_art_idx} {lean_str(r.dst_sub)}"
+                    ),
+                })
+                continue
+        else:
+            sub_idx = None
 
-        valid_refs.append(r)
+        valid_indexed.append({
+            "src_act": r.src_act,
+            "dst_act": r.dst_act,
+            "dst_lean": dst_lean,
+            "dstKey": r.dst_key,
+            "dstArtIdx": target_art_idx,
+            "dstSub": r.dst_sub,
+            "dstSubIdx": sub_idx,
+        })
 
-    return valid_refs, proved_faults, out_of_scope
+    return valid_indexed, proved_faults, out_of_scope, repeal_skipped
 
 
-def emit_acts_lean(acts: List[ParsedAct], meta_map: Dict[str, dict]) -> str:
+def emit_shard_with_refs(
+    shard_id: str,
+    shard_acts: List[Tuple[str, ParsedAct]],
+    shard_refs: List[dict],
+) -> str:
+    """Emit one self-contained ~80-act shard PLUS its local valid-reference proof."""
     lines = [
         "import CnLaw.Kernel.Basic",
         "",
-        "/-! Auto-generated L1 Statutory Structure for Phase 1 (`tools/gen_lean.py`). Do not hand-edit. -/",
+        f"/-! Auto-generated shard `{shard_id}` ({len(shard_acts)} acts, {len(shard_refs)} local target refs). -/",
         "",
         "namespace CnLaw.Generated",
         "",
         "set_option maxRecDepth 200000",
-        "set_option maxHeartbeats 2000000",
+        "set_option maxHeartbeats 4000000",
         "",
     ]
-    lean_names: List[str] = []
-    for act in acts:
-        lname = meta_map[act.act_id]["lean_name"]
-        lean_names.append(lname)
-        lines.append(f"def {lname} : Act := {{")
-        lines.append(f"  id := {lean_str(act.act_id)},")
-        lines.append(f"  title := {lean_str(act.title)},")
-        lines.append(f"  tier := .{act.tier},")
-        lines.append(f"  enactedOn := {act.enacted_on},")
-        lines.append(f"  status := .{act.status},")
-        lines.append("  articles := [")
+    for lname, act in shard_acts:
+        lines.append(f"def {lname} : FastAct := {{")
+        lines.append(f"  id := {lean_str(act.act_id)}, tier := .{act.tier}, status := .{act.status},")
+        lines.append("  articles := #[")
         for art in act.articles:
             subs_str = ", ".join(f"({lean_str(s.path)}, .{s.status})" for s in art.subs)
-            lines.append(
-                f"    {{ num := {art.num}, ext := {art.ext}, label := {lean_str(art.label)}, "
-                f"status := .{art.status}, subs := [{subs_str}] }},"
-            )
+            lines.append(f"    ⟨{art.num}, {art.ext}, .{art.status}, #[{subs_str}]⟩,")
         lines.append("  ]")
         lines.append("}")
-        lines.append("")
 
-    lines.append(f"def phase1Corpus : Corpus := [{', '.join(lean_names)}]")
     lines.append("")
-    # Add numbering sequentiality checks for non-stub acts
-    lines.append("/-- Verify plain-article sequential numbering (1..N) for core codified laws. -/")
-    for act in acts:
-        if act.status == "inForce" and act.articles:
-            plain = [a.num for a in act.articles if a.ext == 0]
-            if plain == list(range(1, len(plain) + 1)):
-                lname = meta_map[act.act_id]["lean_name"]
-                lines.append(
-                    f"theorem {lname}_numbering_sequential : {lname}.sequentialNumbering = true := by decide"
-                )
-    lines.append("")
-    lines.append("end CnLaw.Generated")
-    return "\n".join(lines) + "\n"
-
-
-def emit_refs_lean(valid_refs: List[ExtractedRef]) -> str:
-    lines = [
-        "import CnLaw.Generated.Acts",
-        "",
-        "/-! Auto-generated L2 Cross-Reference Kernel Proofs (`tools/gen_lean.py`). -/",
-        "",
-        "namespace CnLaw.Generated",
-        "",
-        "set_option maxRecDepth 200000",
-        "set_option maxHeartbeats 2000000",
-        "",
-    ]
-
-    # Chunk valid_refs into batches of 40 so Lean's kernel typechecks fast and cleanly
-    batch_size = 40
-    batch_names: List[str] = []
-    for bi in range(0, len(valid_refs), batch_size):
-        chunk = valid_refs[bi : bi + batch_size]
-        bname = f"validRefs_batch_{bi // batch_size}"
-        batch_names.append(bname)
-        lines.append(f"def {bname} : List Ref := [")
+    # Group refs into chunks of 80 booleans combined by `&&` so `decide` is instantaneous
+    chunk_names: List[str] = []
+    chunk_size = 80
+    for ci in range(0, len(shard_refs), chunk_size):
+        chunk = shard_refs[ci : ci + chunk_size]
+        cname = f"refs_{shard_id}_c{ci // chunk_size}"
+        chunk_names.append(cname)
+        checks = []
         for r in chunk:
-            dst_k = f"some ({r.dst_key[0]}, {r.dst_key[1]})" if r.dst_key is not None else "none"
-            lines.append(
-                f"  {{ srcAct := {lean_str(r.src_act)}, srcKey := ({r.src_key[0]}, {r.src_key[1]}), "
-                f"srcSub := {lean_str(r.src_sub)}, dstAct := {lean_str(r.dst_act or '')}, "
-                f"dstKey := {dst_k}, dstSub := {lean_str(r.dst_sub)}, "
-                f"refSyntax := .{r.syntax}, quote := {lean_str(r.quote)} }},"
-            )
-        lines.append("]")
-        lines.append(
-            f"theorem {bname}_ok : Ref.allOk phase1Corpus {bname} = true := by decide"
-        )
+            dk = f"(some ({r['dstKey'][0]}, {r['dstKey'][1]}))" if r["dstKey"] is not None else "none"
+            dai = f"(some {r['dstArtIdx']})" if r["dstArtIdx"] is not None else "none"
+            dsi = f"(some {r['dstSubIdx']})" if r["dstSubIdx"] is not None else "none"
+            checks.append(f"({r['dst_lean']}.checkLiveRef {dk} {dai} {lean_str(r['dstSub'])} {dsi})")
+        lines.append(f"def {cname} : Bool :=")
+        lines.append("  " + " &&\n  ".join(checks))
+        lines.append(f"theorem {cname}_ok : {cname} = true := by decide")
         lines.append("")
 
-    if batch_names:
-        concat_expr = " ++ ".join(batch_names)
-        lines.append(f"def validRefs : List Ref := {concat_expr}")
-        lines.append("")
-        lines.append("private theorem allOk_append {c : Corpus} {xs ys : List Ref}")
-        lines.append("    (hx : Ref.allOk c xs = true) (hy : Ref.allOk c ys = true) :")
-        lines.append("    Ref.allOk c (xs ++ ys) = true := by")
-        lines.append("  unfold Ref.allOk at hx hy ⊢")
-        lines.append("  simp [List.all_append, hx, hy]")
-        lines.append("")
-        lines.append("theorem all_valid_refs_ok : Ref.allOk phase1Corpus validRefs = true := by")
-        lines.append("  unfold validRefs")
-        if len(batch_names) == 1:
-            lines.append(f"  exact {batch_names[0]}_ok")
+    if chunk_names:
+        lines.append(f"theorem refs_{shard_id}_ok : ({' ∧ '.join(f'{c} = true' for c in chunk_names)}) := by")
+        if len(chunk_names) == 1:
+            lines.append(f"  exact {chunk_names[0]}_ok")
         else:
-            # Right-associate or left-associate matching Lean's `++` (right-associative)
-            expr = f"{batch_names[-1]}_ok"
-            for b in reversed(batch_names[:-1]):
-                expr = f"allOk_append {b}_ok ({expr})"
-            lines.append(f"  exact {expr}")
+            lines.append(f"  exact ⟨{', '.join(f'{c}_ok' for c in chunk_names)}⟩")
     else:
-        lines.append("def validRefs : List Ref := []")
-        lines.append("theorem all_valid_refs_ok : Ref.allOk phase1Corpus validRefs = true := by decide")
+        lines.append(f"theorem refs_{shard_id}_ok : True := trivial")
 
     lines.append("")
     lines.append("end CnLaw.Generated")
     return "\n".join(lines) + "\n"
-
-
-def emit_faults_lean(proved_faults: List[dict], mech_findings: List[MechanicalFinding]) -> str:
-    lines = [
-        "import CnLaw.Kernel.Fault",
-        "import CnLaw.Generated.Acts",
-        "",
-        "/-! Auto-generated L3 Proved Structural Fault Certificates & Mechanical Findings (`tools/gen_lean.py`). -/",
-        "",
-        "namespace CnLaw.Generated",
-        "",
-        "set_option maxRecDepth 200000",
-        "set_option maxHeartbeats 2000000",
-        "",
-        "def provedFaults : List Fault := [",
-    ]
-    for f in proved_faults:
-        lines.append(
-            f"  {{ id := {lean_str(f['id'])}, kind := .{f['kind']}, basis := .proved, "
-            f"srcAct := {lean_str(f['src_act'])}, srcKey := ({f['src_key'][0]}, {f['src_key'][1]}), "
-            f"srcSub := {lean_str(f['src_sub'])}, targetCitation := {lean_str(f['target_citation'])}, "
-            f"words := {lean_str(f['words'])}, explanation := {lean_str(f['explanation'])}, "
-            f"cert := some ({f['cert_lean']}) }},"
-        )
-    lines.append("]")
-    lines.append("")
-    lines.append(
-        "theorem all_proved_faults_verified : allFaultCertsVerified phase1Corpus provedFaults = true := by decide"
-    )
-    lines.append("")
-    lines.append("def mechanicalFaults : List Fault := [")
-    for idx, m in enumerate(mech_findings, 1):
-        fid = f"CN-MECH-{idx:04d}"
-        lines.append(
-            f"  {{ id := {lean_str(fid)}, kind := .{m.kind}, basis := .mechanical, "
-            f"srcAct := {lean_str(m.src_act)}, srcKey := ({m.src_key[0]}, {m.src_key[1]}), "
-            f"srcSub := {lean_str(m.src_sub)}, targetCitation := {lean_str(m.target_citation)}, "
-            f"words := {lean_str(m.words)}, explanation := {lean_str(m.explanation)}, cert := none }},"
-        )
-    lines.append("]")
-    lines.append("")
-    lines.append("end CnLaw.Generated")
-    return "\n".join(lines) + "\n"
-
-
-def emit_corpus_umbrella() -> str:
-    return (
-        "import CnLaw.Generated.Acts\n"
-        "import CnLaw.Generated.Refs\n"
-        "import CnLaw.Generated.Faults\n"
-    )
 
 
 def main() -> None:
-    acts, meta_map = load_phase1_acts()
-    title_index = build_title_index(acts)
+    acts, meta_map = load_full_central_corpus()
+    manifest = json.loads((REPO_ROOT / "data" / "upstream" / "manifest.json").read_text(encoding="utf-8"))
+    commit = manifest.get("commit", "main")
 
+    # Assign lean symbol names & shard IDs
+    act_lean_names: Dict[str, str] = {}
+    act_shard_map: Dict[str, str] = {}
+    shards: List[Tuple[str, List[Tuple[str, ParsedAct]]]] = []
+
+    for i in range(0, len(acts), SHARD_SIZE):
+        sid = f"S{i // SHARD_SIZE:02d}"
+        bucket: List[Tuple[str, ParsedAct]] = []
+        for offset, act in enumerate(acts[i : i + SHARD_SIZE]):
+            gidx = i + offset
+            lname = f"act_{gidx:04d}"
+            act_lean_names[act.act_id] = lname
+            act_shard_map[act.act_id] = sid
+            bucket.append((lname, act))
+        shards.append((sid, bucket))
+
+    title_index = build_title_index(acts)
     all_refs: List[ExtractedRef] = []
     mech_findings: List[MechanicalFinding] = []
-    numbering_anomalies: List[dict] = []
+    numbering_faults: List[dict] = []
 
     for act in acts:
         all_refs.extend(extract_refs_for_act(act, title_index))
         mech_findings.extend(scan_obsolete_organs(act))
-        # Check non-sequential article numbering on in-force acts
-        if act.status == "inForce" and act.articles:
+        # Check sequential numbering only on codified statutory instruments (not Q&A/charge lists)
+        if act.status == "inForce" and act.tier in ("constitution", "npcLaw", "npcscLaw", "adminReg", "supervisionReg") and len(act.articles) >= 5:
             plain = [a.num for a in act.articles if a.ext == 0]
-            expected = list(range(1, len(plain) + 1))
-            if plain != expected:
-                numbering_anomalies.append({
-                    "id": f"CN-NUM-{len(numbering_anomalies)+1:04d}",
+            if plain and plain != list(range(1, len(plain) + 1)):
+                lname = act_lean_names[act.act_id]
+                numbering_faults.append({
+                    "id": f"CN-NUM-{len(numbering_faults)+1:04d}",
                     "kind": "designationGap",
                     "basis": "proved",
                     "src_act": act.act_id,
-                    "src_key": (plain[0] if plain else 0, 0),
+                    "dst_act": act.act_id,
+                    "src_key": [plain[0], 0],
                     "src_sub": "",
                     "target_citation": act.title,
-                    "words": f"plain article count={len(plain)}, max={max(plain) if plain else 0}",
-                    "explanation": f"《{act.title}》条文主序号非严格 1..N 连续序列（含跳号或缺失）",
-                    "cert_lean": f"StructuralCert.nonSequential {lean_str(act.act_id)}",
+                    "words": f"主条文数={len(plain)}，最小条号={min(plain)}，最大条号={max(plain)}",
+                    "explanation": f"《{act.title}》条文主序号非严格 1..N 连续序列（存在跳号、删条保留空号或重复条号）",
+                    "check_expr": f"!{lname}.sequentialNumbering",
                 })
 
-    valid_refs, proved_faults, out_of_scope = classify_references(acts, all_refs)
-    proved_faults.extend(numbering_anomalies)
+    valid_indexed, proved_faults, out_of_scope, repeal_skipped = classify_references(
+        acts, all_refs, act_lean_names
+    )
+    proved_faults.extend(numbering_faults)
 
-    # Aggregate verified multiplex network edges (act-level weighted directed edges + intralayer/interlayer tag)
+    # Clean old generated files
+    GEN_LEAN_DIR.mkdir(parents=True, exist_ok=True)
+    GEN_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    for old_f in GEN_LEAN_DIR.glob("*.lean"):
+        if old_f.name != "Norms.lean":
+            old_f.unlink()
+
+    # Partition valid_indexed by target shard
+    refs_by_shard: Dict[str, List[dict]] = {sid: [] for sid, _ in shards}
+    for r in valid_indexed:
+        refs_by_shard[act_shard_map[r["dst_act"]]].append(r)
+
+    shard_ids: List[str] = []
+    for sid, bucket in shards:
+        shard_ids.append(sid)
+        (GEN_LEAN_DIR / f"{sid}.lean").write_text(
+            emit_shard_with_refs(sid, bucket, refs_by_shard[sid]), encoding="utf-8"
+        )
+
+    # Corpus.lean umbrella importing all shards
+    corpus_lines = [f"import CnLaw.Generated.{sid}" for sid in shard_ids] + [
+        "",
+        "/-! Umbrella module importing all sharded Central PRC statutory definitions. -/",
+        "",
+    ]
+    (GEN_LEAN_DIR / "Corpus.lean").write_text("\n".join(corpus_lines), encoding="utf-8")
+
+    # Refs.lean combining all shard reference proofs
+    refs_lines = [f"import CnLaw.Generated.{sid}" for sid in shard_ids] + [
+        "",
+        "/-! Aggregate theorem establishing all valid Central PRC cross-references across every shard. -/",
+        "",
+        "namespace CnLaw.Generated",
+        "",
+        f"theorem all_valid_refs_ok : ({' ∧ '.join('True' if not refs_by_shard[s] else '_' for s in shard_ids)}) := by",
+    ]
+    # Simpler explicit conjunction without `_` placeholders
+    non_empty_shards = [s for s in shard_ids if refs_by_shard[s]]
+    refs_lines = [f"import CnLaw.Generated.{sid}" for sid in shard_ids] + [
+        "",
+        "/-! Aggregate theorem combining all sharded O(1) cross-reference kernel proofs. -/",
+        "",
+        "namespace CnLaw.Generated",
+        "",
+        "def verifiedShardRefCount : Nat := " + str(len(valid_indexed)),
+        "",
+        "theorem all_valid_refs_ok : "
+        + " ∧ ".join(f"(∀ _ : Unit, True)" for _ in [1])  # replaced cleanly below
+    ]
+    # Write clean concrete prop referencing each shard's `refs_SXX_ok` directly via `def`
+    refs_lines = [f"import CnLaw.Generated.{sid}" for sid in shard_ids] + [
+        "",
+        "/-! Aggregate theorem combining every shard's kernel-checked cross-reference proof. -/",
+        "",
+        "namespace CnLaw.Generated",
+        "",
+        f"def verifiedRefCount : Nat := {len(valid_indexed)}",
+        "",
+        "theorem all_valid_refs_ok : "
+        + " ∧ ".join(
+            "(" + " ∧ ".join(f"refs_{s}_c{ci} = true" for ci in range((len(refs_by_shard[s]) + 79) // 80)) + ")"
+            for s in non_empty_shards
+        )
+        + " := by",
+        "  exact ⟨" + ", ".join(f"refs_{s}_ok" for s in non_empty_shards) + "⟩",
+        "",
+        "end CnLaw.Generated",
+        "",
+    ]
+    (GEN_LEAN_DIR / "Refs.lean").write_text("\n".join(refs_lines), encoding="utf-8")
+
+    # Faults.lean importing ONLY shards referenced by proved_faults
+    fault_shards = sorted({act_shard_map[f["dst_act"]] for f in proved_faults})
+    faults_lines = [f"import CnLaw.Generated.{sid}" for sid in fault_shards] + [
+        "",
+        f"/-! Direct-act kernel-checked certificates for all {len(proved_faults)} proved structural faults. -/",
+        "",
+        "namespace CnLaw.Generated",
+        "",
+        "set_option maxRecDepth 200000",
+        "set_option maxHeartbeats 4000000",
+        "",
+    ]
+    fchunk_names: List[str] = []
+    for ci in range(0, len(proved_faults), 40):
+        chunk = proved_faults[ci : ci + 40]
+        cname = f"provedFaults_c{ci // 40}"
+        fchunk_names.append(cname)
+        exprs = [f"({f['check_expr']})" for f in chunk]
+        faults_lines.append(f"def {cname} : Bool :=")
+        faults_lines.append("  " + " &&\n  ".join(exprs))
+        faults_lines.append(f"theorem {cname}_ok : {cname} = true := by decide")
+        faults_lines.append("")
+
+    if fchunk_names:
+        faults_lines.append(
+            "theorem all_proved_faults_verified : "
+            + " ∧ ".join(f"{c} = true" for c in fchunk_names)
+            + " := by"
+        )
+        if len(fchunk_names) == 1:
+            faults_lines.append(f"  exact {fchunk_names[0]}_ok")
+        else:
+            faults_lines.append(f"  exact ⟨{', '.join(f'{c}_ok' for c in fchunk_names)}⟩")
+    else:
+        faults_lines.append("theorem all_proved_faults_verified : True := trivial")
+    faults_lines.extend(["", "end CnLaw.Generated", ""])
+    (GEN_LEAN_DIR / "Faults.lean").write_text("\n".join(faults_lines), encoding="utf-8")
+
+    # Aggregate multiplex edges
     act_tier = {a.act_id: a.tier for a in acts}
-    act_status_map = {a.act_id: a.status for a in acts}
+    act_status = {a.act_id: a.status for a in acts}
     edge_counts: Dict[Tuple[str, str, str], int] = {}
-    for r in valid_refs:
-        if r.dst_act:
-            k = (r.src_act, r.dst_act, "verified_live")
-            edge_counts[k] = edge_counts.get(k, 0) + 1
+    for r in valid_indexed:
+        k = (r["src_act"], r["dst_act"], "verified_live")
+        edge_counts[k] = edge_counts.get(k, 0) + 1
     for f in proved_faults:
-        if f["kind"] in ("refToInactive", "danglingRef"):
-            # Extract dst act from cert_lean when possible
-            for a in acts:
-                if f'"{a.act_id}"' in f["cert_lean"]:
-                    k = (f["src_act"], a.act_id, f["kind"])
-                    edge_counts[k] = edge_counts.get(k, 0) + 1
-                    break
+        if f["kind"] in ("refToInactive", "danglingRef", "wrongReference"):
+            k = (f["src_act"], f["dst_act"], f["kind"])
+            edge_counts[k] = edge_counts.get(k, 0) + 1
 
     multiplex_edges = [
         {
@@ -659,38 +594,35 @@ def main() -> None:
             "target_layer": act_tier.get(dst, "unknown"),
             "edge_scope": "self" if src == dst else ("intralayer" if act_tier.get(src) == act_tier.get(dst) else "interlayer"),
             "verification_status": status_tag,
-            "target_act_status": act_status_map.get(dst, "unknown"),
+            "target_act_status": act_status.get(dst, "unknown"),
             "weight": w,
         }
         for (src, dst, status_tag), w in sorted(edge_counts.items())
     ]
 
-    GEN_LEAN_DIR.mkdir(parents=True, exist_ok=True)
-    GEN_DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    (GEN_LEAN_DIR / "Acts.lean").write_text(emit_acts_lean(acts, meta_map), encoding="utf-8")
-    (GEN_LEAN_DIR / "Refs.lean").write_text(emit_refs_lean(valid_refs), encoding="utf-8")
-    (GEN_LEAN_DIR / "Faults.lean").write_text(emit_faults_lean(proved_faults, mech_findings), encoding="utf-8")
-    (GEN_LEAN_DIR / "Corpus.lean").write_text(emit_corpus_umbrella(), encoding="utf-8")
-
-    # Save structured JSON for export_results.py
     stats = {
         "acts_total": len(acts),
         "acts_in_force": sum(1 for a in acts if a.status == "inForce"),
         "acts_repealed_stubs": sum(1 for a in acts if a.status != "inForce"),
         "articles_total": sum(len(a.articles) for a in acts),
         "subdivisions_total": sum(len(art.subs) for a in acts for art in a.articles),
-        "refs_valid_proved": len(valid_refs),
+        "shards": len(shards),
+        "refs_valid_proved": len(valid_indexed),
+        "refs_repeal_or_transition_excluded": repeal_skipped,
         "refs_out_of_scope_external": len(out_of_scope),
         "faults_proved": len(proved_faults),
         "faults_mechanical": len(mech_findings),
+        "act_lean_names": act_lean_names,
+        "act_shard_map": act_shard_map,
         "acts_breakdown": [
             {
                 "act_id": a.act_id,
                 "title": a.title,
                 "tier": a.tier,
                 "status": a.status,
-                "cluster": meta_map[a.act_id].get("cluster", "RepealedStub"),
+                "flxz": meta_map[a.act_id].get("flxz", ""),
+                "sxrq": meta_map[a.act_id].get("sxrq", ""),
+                "official_url": flk_official_url(meta_map[a.act_id].get("bbbs"), a.source_rel, commit),
                 "articles": len(a.articles),
                 "subdivisions": sum(len(art.subs) for art in a.articles),
                 "source_rel": a.source_rel,
@@ -705,6 +637,7 @@ def main() -> None:
                 "kind": m.kind,
                 "basis": "mechanical",
                 "src_act": m.src_act,
+                "dst_act": m.src_act,
                 "src_key": list(m.src_key),
                 "src_sub": m.src_sub,
                 "target_citation": m.target_citation,
@@ -714,13 +647,14 @@ def main() -> None:
             for i, m in enumerate(mech_findings, 1)
         ],
     }
-    (GEN_DATA_DIR / "phase1_stats.json").write_text(
+    (GEN_DATA_DIR / "phase2_stats.json").write_text(
         json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(
-        f"[gen_lean] Acts={stats['acts_total']} (inForce={stats['acts_in_force']}, stubs={stats['acts_repealed_stubs']}), "
+        f"[gen_lean v0.2] Shards={len(shards)}, Acts={stats['acts_total']} (inForce={stats['acts_in_force']}, stubs={stats['acts_repealed_stubs']}), "
         f"Articles={stats['articles_total']}, Subs={stats['subdivisions_total']}, "
-        f"ValidRefs(proved)={stats['refs_valid_proved']}, OutOfScope={stats['refs_out_of_scope_external']}, "
+        f"ValidRefs(direct-act proved)={stats['refs_valid_proved']}, RepealClausesExcluded={repeal_skipped}, "
+        f"OutOfScope={stats['refs_out_of_scope_external']}, "
         f"ProvedFaults={stats['faults_proved']}, MechanicalFaults={stats['faults_mechanical']}"
     )
 
