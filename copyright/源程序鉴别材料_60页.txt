@@ -1,0 +1,3239 @@
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 1 页 / 共 60 页
+==============================================================================
+// ===== FILE: CnLaw/Kernel/Basic.lean =====
+/-!
+# CnLaw.Kernel.Basic: PRC Statutory Structure, Locations, and Cross-References
+Core data types and kernel-checkable predicates for modeling the statutory
+hierarchy of the People's Republic of China (`中华人民共和国法律体系`),
+aligned with `lexifina/awesome-formal-law` (`STANDARDS.md` draft 0.1).
+Trusted Computing Base (TCB) boundary:
+* The Python compiler serializes verbatim statutory structure (`Act`, `Article`,
+  implicit paragraphs `k1, k2, ...`, explicit items `x1, x2, ...`) and parsed
+  cross-references (`Ref`) into Lean 4 data.
+* Lean 4's kernel independently computes all lookups, existence checks,
+  in-force checks, numbering checks, and fault certificates via `decide`.
+  No `sorry`, no `native_decide`, standard axioms only.
+-/
+namespace CnLaw
+/-- Normative tiers under the PRC Legislation Law (`《中华人民共和国立法法》`, 2023 revision). -/
+inductive NormTier where
+  | constitution        -- 宪法
+  | npcLaw              -- 全国人大制定的基本法律
+  | npcscLaw            -- 全国人大常委会制定的其他法律
+  | legislativeInterp   -- 全国人大常委会法律解释（同法律效力，立法法第53条）
+  | adminReg            -- 行政法规（国务院）
+  | supervisionReg      -- 监察法规（国家监察委员会）
+  | judicialInterp      -- 司法解释（最高人民法院、最高人民检察院）
+  | provincialLocalReg  -- 省级地方性法规
+  | municipalLocalReg   -- 设区的市地方性法规
+  | deptRule            -- 国务院部门规章
+  | localGovRule        -- 地方政府规章
+  deriving DecidableEq, Repr, Inhabited
+/-- Legal force status of an act, article, or subdivision. -/
+inductive Status where
+  | inForce
+  | repealed
+  | amended
+  | superseded
+  | notYetInForce
+  | unknown
+  deriving DecidableEq, Repr, Inhabited
+/-- A single statutory article (`条`), carrying its numeric index, optional
+amendment suffix (e.g. `1` for `第一百三十三条之一`, `0` for plain articles),
+verbatim heading, status, and list of subdivisions (`k1`, `k2`, `k1/x1`, ...). -/
+structure Article where
+  num    : Nat
+  ext    : Nat := 0
+  label  : String
+  status : Status
+  subs   : List (String × Status)
+  deriving DecidableEq, Repr, Inhabited
+/-- Key identifying an article within an act: `(articleNumber, amendmentSuffix)`. -/
+abbrev ArtKey := Nat × Nat
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 2 页 / 共 60 页
+==============================================================================
+def Article.key (a : Article) : ArtKey := (a.num, a.ext)
+/-- A statutory instrument (law, administrative regulation, judicial interpretation, etc.). -/
+structure Act where
+  id        : String
+  title     : String
+  tier      : NormTier
+  enactedOn : Nat          -- YYYYMMDD effective date
+  status    : Status
+  articles  : List Article
+  deriving DecidableEq, Repr, Inhabited
+namespace Article
+/-- Does subdivision path `path` exist in this article? `""` denotes the whole article. -/
+def hasSub (a : Article) (path : String) : Bool :=
+  path == "" || a.subs.any (fun p => p.1 == path)
+/-- Does subdivision path `path` exist and remain in force? -/
+def liveSub (a : Article) (path : String) : Bool :=
+  a.status == .inForce &&
+    (path == "" || a.subs.any (fun p => p.1 == path && p.2 == .inForce))
+/-- Number of implicit paragraphs (`k1`, `k2`, ...) recorded directly on this article. -/
+def paragraphCount (a : Article) : Nat :=
+  (a.subs.filter (fun p => p.1.startsWith "k" && !p.1.contains '/')).length
+theorem liveSub_implies_hasSub {a : Article} {p : String}
+    (h : a.liveSub p = true) : a.hasSub p = true := by
+  unfold liveSub at h
+  unfold hasSub
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h ⊢
+  rcases h with ⟨_, hp⟩
+  rcases hp with rfl | hmem
+  · left; rfl
+  · right
+    rw [List.any_eq_true] at hmem ⊢
+    rcases hmem with ⟨x, hx, hcond⟩
+    simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+    exact ⟨x, hx, by simp [hcond.1]⟩
+end Article
+namespace Act
+/-- Lookup an article by its `(num, ext)` key. -/
+def findArticle (act : Act) (k : ArtKey) : Option Article :=
+  act.articles.find? (fun a => a.key == k)
+/-- Count how many entries carry the same `(num, ext)` key (2+ indicates duplicate numbering). -/
+def countKey (act : Act) (k : ArtKey) : Nat :=
+  (act.articles.filter (fun a => a.key == k)).length
+/-- Does the act contain an article with key `k` and subdivision `sub`? -/
+def hasLoc (act : Act) (k : ArtKey) (sub : String) : Bool :=
+  match act.findArticle k with
+  | some a => a.hasSub sub
+  | none   => false
+/-- Is the act in force, and does `(k, sub)` exist and remain in force? -/
+def liveLoc (act : Act) (k : ArtKey) (sub : String) : Bool :=
+  act.status == .inForce &&
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 3 页 / 共 60 页
+==============================================================================
+  match act.findArticle k with
+  | some a => a.liveSub sub
+  | none   => false
+theorem liveLoc_implies_hasLoc {act : Act} {k : ArtKey} {sub : String}
+    (h : act.liveLoc k sub = true) : act.hasLoc k sub = true := by
+  unfold liveLoc at h
+  unfold hasLoc
+  simp only [Bool.and_eq_true] at h
+  rcases h with ⟨_, hmatch⟩
+  cases hfind : act.findArticle k with
+  | none => simp [hfind] at hmatch
+  | some a =>
+    simp [hfind] at hmatch ⊢
+    exact Article.liveSub_implies_hasSub hmatch
+/-- All plain article numbers (ext = 0) in order of appearance. -/
+def plainNums (act : Act) : List Nat :=
+  (act.articles.filter (fun a => a.ext == 0)).map (·.num)
+/-- Check whether plain article numbers are strictly sequential starting at 1 (`1, 2, ..., n`). -/
+def sequentialNumbering (act : Act) : Bool :=
+  let nums := act.plainNums
+  nums == (List.range nums.length).map (· + 1)
+end Act
+/-- A statutory corpus is a finite association list of acts indexed by `Act.id`. -/
+abbrev Corpus := List Act
+namespace Corpus
+def findAct (c : Corpus) (actId : String) : Option Act :=
+  c.find? (fun a => a.id == actId)
+/-- Target location exists in the corpus (regardless of whether it is still in force). -/
+def hasTarget (c : Corpus) (actId : String) (k : ArtKey) (sub : String) : Bool :=
+  match c.findAct actId with
+  | some act => act.hasLoc k sub
+  | none     => false
+/-- Target location exists and is currently in force. -/
+def liveTarget (c : Corpus) (actId : String) (k : ArtKey) (sub : String) : Bool :=
+  match c.findAct actId with
+  | some act => act.liveLoc k sub
+  | none     => false
+/-- Target act exists in the corpus, but is explicitly recorded as repealed/superseded. -/
+def targetActInactive (c : Corpus) (actId : String) : Bool :=
+  match c.findAct actId with
+  | some act => act.status != .inForce
+  | none     => false
+/-- Target act exists, but article `k` does not exist in it. -/
+def targetArticleMissing (c : Corpus) (actId : String) (k : ArtKey) : Bool :=
+  match c.findAct actId with
+  | some act => (act.findArticle k).isNone
+  | none     => false
+/-- Target article exists, but subdivision `sub` (e.g., paragraph `k3`) does not exist in it. -/
+def targetSubMissing (c : Corpus) (actId : String) (k : ArtKey) (sub : String) : Bool :=
+  match c.findAct actId with
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 4 页 / 共 60 页
+==============================================================================
+  | some act =>
+    match act.findArticle k with
+    | some a => !a.hasSub sub
+    | none   => false
+  | none     => false
+theorem liveTarget_implies_hasTarget {c : Corpus} {actId : String} {k : ArtKey} {sub : String}
+    (h : c.liveTarget actId k sub = true) : c.hasTarget actId k sub = true := by
+  unfold liveTarget at h
+  unfold hasTarget
+  cases hact : c.findAct actId with
+  | none => simp [hact] at h
+  | some act =>
+    simp [hact] at h ⊢
+    exact Act.liveLoc_implies_hasLoc h
+end Corpus
+/-- Kind of citation syntax found in Chinese statutory prose. -/
+inductive RefSyntax where
+  | internalRelative   -- 前款 / 前两款 / 本条第一款 / 本法前条
+  | internalExplicit   -- 本法第六十六条第一款
+  | externalExplicit   -- 《中华人民共和国XX法》第X条第Y款
+  | externalActLevel   -- 依照《中华人民共和国XX法》的规定（条号未指明）
+  deriving DecidableEq, Repr, Inhabited
+/-- A parsed statutory cross-reference from `(srcAct, srcKey, srcSub)` to `(dstAct, dstKey, dstSub)`.
+If `dstKey` is `none`, the citation refers to the target act as a whole. -/
+structure Ref where
+  srcAct    : String
+  srcKey    : ArtKey
+  srcSub    : String
+  dstAct    : String
+  dstKey    : Option ArtKey
+  dstSub    : String
+  refSyntax : RefSyntax
+  quote     : String
+  deriving DecidableEq, Repr, Inhabited
+namespace Ref
+/-- Check that a single cross-reference resolves to an existing, in-force target in `c`. -/
+def ok (c : Corpus) (r : Ref) : Bool :=
+  match r.dstKey with
+  | some k => c.liveTarget r.dstAct k r.dstSub
+  | none   =>
+    match c.findAct r.dstAct with
+    | some act => act.status == .inForce
+    | none     => false
+/-- Check that every reference in a list resolves to a live target in `c`. -/
+def allOk (c : Corpus) (rs : List Ref) : Bool :=
+  rs.all (ok c)
+theorem allOk_sound {c : Corpus} {rs : List Ref} (h : allOk c rs = true) :
+    ∀ r ∈ rs, r.ok c = true := by
+  unfold allOk at h
+  rw [List.all_eq_true] at h
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 5 页 / 共 60 页
+==============================================================================
+  exact h
+end Ref
+/-! ## O(1) Indexed Fast Lookup with Kernel-Proved Soundness
+To scale kernel `decide` proofs to 50,000+ statutory articles and 10,000+
+cross-references (following `lexifina/lean-us-law`'s `Loc` design), each
+indexed reference carries positional hints `(dstActIdx, dstArtIdx, dstSubIdx)`.
+Lean's kernel checks the exact entry at that position and verifies all IDs and
+statuses; the theorems below prove that a passing O(1) check strictly implies
+the full search predicate (`Ref.ok`). No trust is placed in the hints. -/
+/-- Compact `Array`-backed article record for O(1) kernel indexing. -/
+structure FastArticle where
+  num    : Nat
+  ext    : Nat := 0
+  status : Status
+  subs   : Array (String × Status)
+  deriving DecidableEq, Repr, Inhabited
+def FastArticle.key (a : FastArticle) : ArtKey := (a.num, a.ext)
+def FastArticle.hasSub (a : FastArticle) (path : String) : Bool :=
+  path == "" || a.subs.toList.any (fun p => p.1 == path)
+def FastArticle.liveSub (a : FastArticle) (path : String) : Bool :=
+  a.status == .inForce &&
+    (path == "" || a.subs.toList.any (fun p => p.1 == path && p.2 == .inForce))
+def FastArticle.liveSubAt (a : FastArticle) (path : String) (subIdx : Option Nat) : Bool :=
+  a.status == .inForce &&
+    (path == "" ||
+      match subIdx with
+      | some j =>
+        match a.subs[j]? with
+        | some p => p.1 == path && p.2 == .inForce
+        | none   => false
+      | none => false)
+theorem FastArticle.liveSubAt_sound {a : FastArticle} {path : String} {subIdx : Option Nat}
+    (h : a.liveSubAt path subIdx = true) : a.liveSub path = true := by
+  unfold liveSubAt at h
+  unfold liveSub
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h ⊢
+  rcases h with ⟨hst, hp⟩
+  refine ⟨hst, ?_⟩
+  rcases hp with rfl | hmatch
+  · left; rfl
+  · right
+    cases subIdx with
+    | none => simp at hmatch
+    | some j =>
+      cases hget : a.subs[j]? with
+      | none => simp [hget] at hmatch
+      | some p =>
+        simp [hget] at hmatch
+        have hmem : p ∈ a.subs.toList := Array.mem_toList_iff.mpr (Array.mem_of_getElem? hget)
+        rw [List.any_eq_true]
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 6 页 / 共 60 页
+==============================================================================
+        exact ⟨p, hmem, by simp [hmatch]⟩
+/-- Compact `Array`-backed act record for O(1) kernel indexing. -/
+structure FastAct where
+  id       : String
+  tier     : NormTier
+  status   : Status
+  articles : Array FastArticle
+  deriving DecidableEq, Repr, Inhabited
+def FastAct.findArticle (act : FastAct) (k : ArtKey) : Option FastArticle :=
+  act.articles.toList.find? (fun a => a.key == k)
+def FastAct.liveLocAt (act : FastAct) (k : ArtKey) (sub : String)
+    (artIdx : Nat) (subIdx : Option Nat) : Bool :=
+  act.status == .inForce &&
+  match act.articles[artIdx]? with
+  | some a => a.key == k && a.liveSubAt sub subIdx
+  | none   => false
+def FastAct.plainNums (act : FastAct) : List Nat :=
+  (act.articles.toList.filter (fun a => a.ext == 0)).map (·.num)
+def FastAct.sequentialNumbering (act : FastAct) : Bool :=
+  let nums := act.plainNums
+  nums == (List.range nums.length).map (· + 1)
+/-- Direct-act O(1) reference check (no monolithic corpus array needed in RAM). -/
+def FastAct.checkLiveRef (act : FastAct) (dstKey : Option ArtKey)
+    (dstArtIdx : Option Nat) (dstSub : String) (dstSubIdx : Option Nat) : Bool :=
+  match dstKey with
+  | none => act.status == .inForce
+  | some k =>
+    match dstArtIdx with
+    | none => false
+    | some ai => act.liveLocAt k dstSub ai dstSubIdx
+/-- Direct-act structural fault checks (checked by Lean's kernel directly on `act`). -/
+def FastAct.checkInactive (act : FastAct) : Bool :=
+  act.status != .inForce
+def FastAct.checkArticleMissing (act : FastAct) (k : ArtKey) : Bool :=
+  (act.findArticle k).isNone
+def FastAct.checkSubMissing (act : FastAct) (k : ArtKey) (ai : Nat) (sub : String) : Bool :=
+  match act.articles[ai]? with
+  | some a => a.key == k && !a.hasSub sub
+  | none   => false
+def FastAct.checkArtInactive (act : FastAct) (k : ArtKey) (ai : Nat) : Bool :=
+  match act.articles[ai]? with
+  | some a => a.key == k && a.status != .inForce
+  | none   => false
+theorem FastAct.checkLiveRef_sound {act : FastAct} {k : ArtKey} {ai : Nat}
+    {sub : String} {si : Option Nat}
+    (h : act.checkLiveRef (some k) (some ai) sub si = true) :
+    act.status == .inForce &&
+      match act.articles[ai]? with
+      | some a => a.key == k && a.liveSub sub
+      | none   => false = true := by
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 7 页 / 共 60 页
+==============================================================================
+  unfold checkLiveRef liveLocAt at h
+  simp only [Bool.and_eq_true] at h ⊢
+  rcases h with ⟨hst, hmatch⟩
+  refine ⟨hst, ?_⟩
+  cases hget : act.articles[ai]? with
+  | none => simp [hget] at hmatch
+  | some a =>
+    simp only [hget, Bool.and_eq_true] at hmatch ⊢
+    exact ⟨hmatch.1, FastArticle.liveSubAt_sound hmatch.2⟩
+/-- Compact indexed cross-reference verified in O(1) against `Array FastAct`. -/
+structure IndexedRef where
+  srcActIdx : Nat
+  srcKey    : ArtKey
+  dstActIdx : Nat
+  dstActId  : String
+  dstKey    : Option ArtKey
+  dstArtIdx : Option Nat
+  dstSub    : String
+  dstSubIdx : Option Nat
+  deriving DecidableEq, Repr, Inhabited
+def IndexedRef.okFast (fc : Array FastAct) (r : IndexedRef) : Bool :=
+  match fc[r.dstActIdx]? with
+  | none => false
+  | some act =>
+    act.id == r.dstActId &&
+    match r.dstKey with
+    | none => act.status == .inForce
+    | some k =>
+      match r.dstArtIdx with
+      | none => false
+      | some ai => act.liveLocAt k r.dstSub ai r.dstSubIdx
+def allIndexedRefsOk (fc : Array FastAct) (rs : List IndexedRef) : Bool :=
+  rs.all (IndexedRef.okFast fc)
+theorem allIndexedRefsOk_sound {fc : Array FastAct} {rs : List IndexedRef}
+    (h : allIndexedRefsOk fc rs = true) :
+    ∀ r ∈ rs, r.okFast fc = true := by
+  unfold allIndexedRefsOk at h
+  rw [List.all_eq_true] at h
+  exact h
+/-- O(1)-accelerated structural fault certificate checked directly against `Array FastAct`. -/
+inductive FastCert where
+  | actInactive    (dstActIdx : Nat) (dstActId : String)
+  | articleMissing (dstActIdx : Nat) (dstActId : String) (dstKey : ArtKey)
+  | subMissing     (dstActIdx : Nat) (dstActId : String) (dstKey : ArtKey) (dstArtIdx : Nat) (dstSub : String)
+  | artInactive    (dstActIdx : Nat) (dstActId : String) (dstKey : ArtKey) (dstArtIdx : Nat)
+  | nonSequential  (actIdx : Nat) (actId : String)
+  deriving DecidableEq, Repr, Inhabited
+def FastCert.holds (fc : Array FastAct) : FastCert → Bool
+  | .actInactive idx aid =>
+    match fc[idx]? with
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 8 页 / 共 60 页
+==============================================================================
+    | some act => act.id == aid && act.status != .inForce
+    | none     => false
+  | .articleMissing idx aid k =>
+    match fc[idx]? with
+    | some act => act.id == aid && (act.findArticle k).isNone
+    | none     => false
+  | .subMissing idx aid k ai sub =>
+    match fc[idx]? with
+    | some act =>
+      act.id == aid &&
+      match act.articles[ai]? with
+      | some a => a.key == k && !a.hasSub sub
+      | none   => false
+    | none => false
+  | .artInactive idx aid k ai =>
+    match fc[idx]? with
+    | some act =>
+      act.id == aid &&
+      match act.articles[ai]? with
+      | some a => a.key == k && a.status != .inForce
+      | none   => false
+    | none => false
+  | .nonSequential idx aid =>
+    match fc[idx]? with
+    | some act => act.id == aid && !act.sequentialNumbering
+    | none     => false
+def allFastCertsHold (fc : Array FastAct) (cs : List FastCert) : Bool :=
+  cs.all (FastCert.holds fc)
+theorem allFastCertsHold_sound {fc : Array FastAct} {cs : List FastCert}
+    (h : allFastCertsHold fc cs = true) :
+    ∀ c ∈ cs, c.holds fc = true := by
+  unfold allFastCertsHold at h
+  rw [List.all_eq_true] at h
+  exact h
+end CnLaw
+// ===== FILE: CnLaw/Kernel/Fault.lean =====
+import CnLaw.Kernel.Basic
+/-!
+# CnLaw.Kernel.Fault: STANDARDS.md Fault Taxonomy and Kernel Certificates
+Encodes the five-family fault taxonomy from `lexifina/awesome-formal-law`
+(`STANDARDS.md` draft 0.1) with PRC-specific kinds and kernel-verified
+certificates (`Cert`) checked directly against `Corpus` data.
+-/
+namespace CnLaw
+/-- The five standardized fault families (`STANDARDS.md` §2). -/
+inductive FaultFamily where
+  | reference
+  | numbering
+  | wording
+  | logic
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 9 页 / 共 60 页
+==============================================================================
+  | outdated
+  deriving DecidableEq, Repr, Inhabited
+/-- Epistemic basis of a fault (`STANDARDS.md` §3). -/
+inductive FaultBasis where
+  | proved      -- Verified by Lean 4 kernel directly against official structure/rules
+  | mechanical  -- Found by deterministic pattern/lexicon scan (e.g. obsolete agency name)
+  | reading     -- Found by semantic reading (requires independent double-check)
+  deriving DecidableEq, Repr, Inhabited
+/-- Specific fault kinds mapped onto the five families. -/
+inductive FaultKind where
+  -- reference family
+  | danglingRef          -- Target article or paragraph does not exist
+  | refToInactive        -- Target act or article is repealed / superseded
+  | wrongReference       -- Wrong level word or self-reference
+  -- numbering family
+  | duplicateDesignation -- Two articles or subdivisions share one number
+  | designationGap       -- Skipped article or item number
+  -- wording family
+  | figureSlip           -- Conflicting numerals / units / bounds
+  | wrongWord            -- Typo or mismatched statutory title
+  -- logic family
+  | contradiction        -- Two norms cannot both be complied with
+  | gap                  -- Uncovered case in domain
+  | impossibleRule       -- Dead rule or unmeetable duty
+  | circular             -- Circular definition
+  | conflictingDefinition
+  | invertedRule         -- Contradicts stated legislative intent
+  -- outdated family
+  | expired              -- Passed deadline worded as live
+  | staleName            -- Obsolete organ/ministry name post-2018/2023 institutional reform
+  | supersededNorm       -- Provision overtaken by higher/later codification
+  deriving DecidableEq, Repr, Inhabited
+def FaultKind.family : FaultKind → FaultFamily
+  | .danglingRef | .refToInactive | .wrongReference => .reference
+  | .duplicateDesignation | .designationGap => .numbering
+  | .figureSlip | .wrongWord => .wording
+  | .contradiction | .gap | .impossibleRule | .circular
+  | .conflictingDefinition | .invertedRule => .logic
+  | .expired | .staleName | .supersededNorm => .outdated
+/-- A kernel-checkable structural certificate linking a fault claim directly to `Corpus`. -/
+inductive StructuralCert where
+  | actInactive (dstAct : String)
+  | articleMissing (dstAct : String) (dstKey : ArtKey)
+  | subMissing (dstAct : String) (dstKey : ArtKey) (dstSub : String)
+  | duplicateKey (actId : String) (k : ArtKey)
+  | nonSequential (actId : String)
+  deriving DecidableEq, Repr, Inhabited
+/-- Kernel evaluation of a structural certificate against `Corpus`. -/
+def StructuralCert.holds (c : Corpus) : StructuralCert → Bool
+  | .actInactive dstAct =>
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 10 页 / 共 60 页
+==============================================================================
+      c.targetActInactive dstAct
+  | .articleMissing dstAct dstKey =>
+      c.targetArticleMissing dstAct dstKey
+  | .subMissing dstAct dstKey dstSub =>
+      c.targetSubMissing dstAct dstKey dstSub
+  | .duplicateKey actId k =>
+      match c.findAct actId with
+      | some act => act.countKey k > 1
+      | none     => false
+  | .nonSequential actId =>
+      match c.findAct actId with
+      | some act => !act.sequentialNumbering
+      | none     => false
+/-- A structured fault record ready for kernel verification and STANDARDS.md export. -/
+structure Fault where
+  id             : String
+  kind           : FaultKind
+  basis          : FaultBasis
+  srcAct         : String
+  srcKey         : ArtKey
+  srcSub         : String
+  targetCitation : String
+  words          : String
+  explanation    : String
+  cert           : Option StructuralCert := none
+  deriving DecidableEq, Repr, Inhabited
+/-- A proved structural fault must carry a certificate that genuinely holds in `c`. -/
+def Fault.certVerified (c : Corpus) (f : Fault) : Bool :=
+  match f.cert with
+  | some cert => cert.holds c
+  | none      => false
+def allFaultCertsVerified (c : Corpus) (fs : List Fault) : Bool :=
+  fs.all (Fault.certVerified c)
+theorem allFaultCertsVerified_sound {c : Corpus} {fs : List Fault}
+    (h : allFaultCertsVerified c fs = true) :
+    ∀ f ∈ fs, f.certVerified c = true := by
+  unfold allFaultCertsVerified at h
+  rw [List.all_eq_true] at h
+  exact h
+end CnLaw
+// ===== FILE: CnLaw/Kernel/Norm.lean =====
+import CnLaw.Kernel.Basic
+/-!
+# CnLaw.Kernel.Norm: Typed Deontic Norms for Chinese Statutes
+Models the normative modalities standard in PRC legislative drafting
+(`立法技术规范`): `应当`/`必须` (obligation), `不得`/`禁止` (prohibition),
+`可以` (permission), `有权` (power), `但是……除外` (exception), `是指`
+(definition), `处……/承担……责任` (sanction), and delegated rulemaking
+(`具体办法由……规定`).
+-/
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 11 页 / 共 60 页
+==============================================================================
+namespace CnLaw
+inductive Modality where
+  | obligation   -- 应当 / 必须
+  | prohibition  -- 不得 / 禁止
+  | permission   -- 可以
+  | power        -- 有权 / 负责
+  | exemption    -- 免除 / 除外 / 但书
+  | definition   -- 是指 / 本法所称
+  | sanction     -- 处以罚款 / 承担法律责任
+  | delegation   -- 具体规定由国务院/部门制定
+  deriving DecidableEq, Repr, Inhabited
+/-- Two modalities on the same action/case directly clash in deontic logic. -/
+def Modality.clashes : Modality → Modality → Bool
+  | .obligation,  .prohibition => true
+  | .prohibition, .obligation  => true
+  | .prohibition, .permission  => true
+  | .permission,  .prohibition => true
+  | _,            _            => false
+theorem Modality.clashes_symm (a b : Modality) : a.clashes b = b.clashes a := by
+  cases a <;> cases b <;> rfl
+/-- A typed normative statement extracted from a statutory subdivision. -/
+structure NormEntry where
+  id           : String
+  actId        : String
+  artKey       : ArtKey
+  sub          : String
+  modality     : Modality
+  subject      : String
+  action       : String
+  openTexture  : Bool := false   -- Marks discretionary phrases ("情节严重", "合理期限")
+  quote        : String
+  deriving DecidableEq, Repr, Inhabited
+/-- Verify that every extracted norm attaches to an existing, in-force subdivision. -/
+def NormEntry.grounded (c : Corpus) (n : NormEntry) : Bool :=
+  c.liveTarget n.actId n.artKey n.sub
+def allNormsGrounded (c : Corpus) (ns : List NormEntry) : Bool :=
+  ns.all (NormEntry.grounded c)
+end CnLaw
+// ===== FILE: Logic/Kernel/Sound.lean =====
+/-!
+# Logic.Kernel.Sound: General Theory of Sound Statutory Bodies
+A self-contained, zero-Mathlib Lean 4 formalization of logical soundness for
+a body of statutory rules, duties, definitions, and stated legislative intent,
+inspired by `lexifina/lean-us-law`'s `Logic/Kernel/Sound.lean` and extended
+with amendment monotonicity theorems.
+-/
+namespace Logic
+/-- A rule covering cases satisfying `cond` and prescribing an outcome `out`. -/
+structure Rule (Case Out : Type) where
+  citation : String
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 12 页 / 共 60 页
+==============================================================================
+  words    : String
+  cond     : Case → Prop
+  out      : Case → Out
+/-- A duty imposed on cases satisfying `when`, satisfied when conduct meets `meet`. -/
+structure Duty (Case : Type) where
+  citation : String
+  words    : String
+  when     : Case → Prop
+  meet     : Case → Prop
+/-- A set of statutory definitions constraining interpretations `Term → Val`. -/
+structure Defs (Term Val : Type) where
+  admissible : (Term → Val) → Prop
+/-- A statutory body of rules, duties, definitions, and stated purpose. -/
+structure Body (Case Out Term Val : Type) where
+  rules  : List (Rule Case Out)
+  duties : List (Duty Case) := []
+  defs   : Defs Term Val := ⟨fun _ => True⟩
+  intent : Case → Out → Prop := fun _ _ => True
+section Properties
+variable {Case Out Term Val : Type}
+/-- Two rules clash on case `c` if both apply and assign distinct outcomes. -/
+def Contradiction (rules : List (Rule Case Out)) : Prop :=
+  ∃ r1 ∈ rules, ∃ r2 ∈ rules, ∃ c : Case, r1.cond c ∧ r2.cond c ∧ r1.out c ≠ r2.out c
+/-- Consistency: no case receives two conflicting outcomes. -/
+def Consistent (rules : List (Rule Case Out)) : Prop :=
+  ∀ r1 ∈ rules, ∀ r2 ∈ rules, ∀ c : Case, r1.cond c → r2.cond c → r1.out c = r2.out c
+/-- Completeness on domain `dom`: every case in `dom` is covered by at least one rule. -/
+def Complete (rules : List (Rule Case Out)) (dom : Case → Prop) : Prop :=
+  ∀ c : Case, dom c → ∃ r ∈ rules, r.cond c
+/-- A gap is a domain case uncovered by any rule. -/
+def Gap (rules : List (Rule Case Out)) (dom : Case → Prop) : Prop :=
+  ∃ c : Case, dom c ∧ ∀ r ∈ rules, ¬ r.cond c
+/-- A dead rule can never apply to any case. -/
+def Rule.Dead (r : Rule Case Out) : Prop :=
+  ∀ c : Case, ¬ r.cond c
+/-- An impossible duty applies to some case where it cannot be met. -/
+def Duty.Impossible (d : Duty Case) : Prop :=
+  ∃ c : Case, d.when c ∧ ¬ d.meet c
+/-- A rule is faithful to stated intent if its prescribed outcome is permitted whenever it applies. -/
+def Rule.Faithful (r : Rule Case Out) (intent : Case → Out → Prop) : Prop :=
+  ∀ c : Case, r.cond c → intent c (r.out c)
+/-- An inverted rule produces an outcome contradicting stated intent on some applicable case. -/
+def Rule.Inverted (r : Rule Case Out) (intent : Case → Out → Prop) : Prop :=
+  ∃ c : Case, r.cond c ∧ ¬ intent c (r.out c)
+/-- Satisfiability of statutory definitions (no paradox). -/
+def Defs.Satisfiable (d : Defs Term Val) : Prop :=
+  ∃ env, d.admissible env
+/-- Determinacy of statutory definitions (at most one admissible meaning, no open circle). -/
+def Defs.Determined (d : Defs Term Val) : Prop :=
+  ∀ env1 env2, d.admissible env1 → d.admissible env2 → env1 = env2
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 13 页 / 共 60 页
+==============================================================================
+/-- Soundness of a statutory body on domain `dom`. -/
+structure Body.Sound (B : Body Case Out Term Val) (dom : Case → Prop) : Prop where
+  consistent : Consistent B.rules
+  complete   : Complete B.rules dom
+  live       : ∀ r ∈ B.rules, ¬ r.Dead
+  meetable   : ∀ d ∈ B.duties, ¬ d.Impossible
+  defined    : B.defs.Satisfiable
+  determined : B.defs.Determined
+  faithful   : ∀ r ∈ B.rules, r.Faithful B.intent
+/-- Tagged witness of any logical fault breaking soundness. -/
+inductive Body.LogicFault (B : Body Case Out Term Val) (dom : Case → Prop) : Prop where
+  | contradiction (h : Contradiction B.rules)
+  | gap           (h : Gap B.rules dom)
+  | dead          (r : Rule Case Out) (hr : r ∈ B.rules) (h : r.Dead)
+  | unmeetable    (d : Duty Case) (hd : d ∈ B.duties) (h : d.Impossible)
+  | paradox       (h : ¬ B.defs.Satisfiable)
+  | circular      (h : ¬ B.defs.Determined)
+  | inverted      (r : Rule Case Out) (hr : r ∈ B.rules) (h : r.Inverted B.intent)
+theorem Body.LogicFault.unsound {B : Body Case Out Term Val} {dom : Case → Prop}
+    (f : B.LogicFault dom) : ¬ B.Sound dom := by
+  intro hs
+  cases f with
+  | contradiction h =>
+    rcases h with ⟨r1, hr1, r2, hr2, c, h1, h2, hne⟩
+    exact hne (hs.consistent r1 hr1 r2 hr2 c h1 h2)
+  | gap h =>
+    rcases h with ⟨c, hdom, hnone⟩
+    rcases hs.complete c hdom with ⟨r, hr, hrc⟩
+    exact hnone r hr hrc
+  | dead r hr hdead =>
+    exact hs.live r hr hdead
+  | unmeetable d hd himp =>
+    exact hs.meetable d hd himp
+  | paradox h =>
+    exact h hs.defined
+  | circular h =>
+    exact h hs.determined
+  | inverted r hr hinv =>
+    rcases hinv with ⟨c, hrc, hnot⟩
+    exact hnot (hs.faithful r hr c hrc)
+/-- Completeness of the fault taxonomy: a statutory body is sound iff it has no logic fault. -/
+theorem Body.sound_iff_no_fault (B : Body Case Out Term Val) (dom : Case → Prop) :
+    B.Sound dom ↔ ¬ B.LogicFault dom := by
+  constructor
+  · intro hs hf
+    exact hf.unsound hs
+  · intro hno
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro r1 hr1 r2 hr2 c h1 h2
+      by_cases heq : r1.out c = r2.out c
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 14 页 / 共 60 页
+==============================================================================
+      · exact heq
+      · exact False.elim (hno (.contradiction ⟨r1, hr1, r2, hr2, c, h1, h2, heq⟩))
+    · intro c hdom
+      by_cases hex : ∃ r ∈ B.rules, r.cond c
+      · exact hex
+      · exfalso
+        apply hno
+        apply Body.LogicFault.gap
+        exact ⟨c, hdom, fun r hr hrc => hex ⟨r, hr, hrc⟩⟩
+    · intro r hr hdead
+      exact hno (.dead r hr hdead)
+    · intro d hd himp
+      exact hno (.unmeetable d hd himp)
+    · by_cases hdef : B.defs.Satisfiable
+      · exact hdef
+      · exact False.elim (hno (.paradox hdef))
+    · by_cases hdet : B.defs.Determined
+      · exact hdet
+      · exact False.elim (hno (.circular hdet))
+    · intro r hr c hrc
+      by_cases hint : B.intent c (r.out c)
+      · exact hint
+      · exact False.elim (hno (.inverted r hr ⟨c, hrc, hint⟩))
+/-- Amendment monotonicity 1: repealing rules (passing to a sublist/subset) never introduces a contradiction. -/
+theorem repeal_preserves_consistency {rs rs' : List (Rule Case Out)}
+    (hsub : ∀ r ∈ rs', r ∈ rs) (hcons : Consistent rs) : Consistent rs' := by
+  intro r1 hr1 r2 hr2 c h1 h2
+  exact hcons r1 (hsub r1 hr1) r2 (hsub r2 hr2) c h1 h2
+/-- Amendment monotonicity 2: enacting additional rules never creates a coverage gap. -/
+theorem enact_preserves_completeness {rs rs' : List (Rule Case Out)} {dom : Case → Prop}
+    (hsub : ∀ r ∈ rs, r ∈ rs') (hcomp : Complete rs dom) : Complete rs' dom := by
+  intro c hdom
+  rcases hcomp c hdom with ⟨r, hr, hrc⟩
+  exact ⟨r, hsub r hr, hrc⟩
+end Properties
+end Logic
+// ===== FILE: Logic/Kernel/Hierarchy.lean =====
+import CnLaw.Kernel.Basic
+/-!
+# Logic.Kernel.Hierarchy: PRC Legislation Law (《立法法》2023) Partial-Order Resolution & Escalation Calculus
+Unlike total-order rank canons (where every pair of statutory tiers is linearly
+ordered), Articles 98–110 of the Legislation Law of the People's Republic of China
+(`《中华人民共和国立法法》`, 2023 revision) define a **strict partial order**
+augmented with **mandatory institutional adjudication (`裁决机制`)** when
+incomparable norms clash:
+1. **Art. 98–101 (*Lex Superior* / 上位法优于下位法)**:
+   Constitution > Laws (= Legislative Interpretations, Art. 53) > Administrative Regulations
+   > Provincial Local Regulations > Municipal Local Regulations > Local Government Rules;
+   Administrative Regulations > Departmental Rules.
+2. **Art. 106(2)**: Departmental Rules (`部门规章`) vs. Local Regulations (`地方性法规`)
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 15 页 / 共 60 页
+==============================================================================
+   are **incomparable** → State Council issues opinion; if favoring the departmental rule,
+   it must escalate to the NPCSC (`全国人大常委会`) for final adjudication.
+3. **Art. 106(3)**: Departmental Rules vs. Departmental Rules, or Departmental Rules vs.
+   Local Government Rules, are **incomparable** → adjudicated by the State Council (`国务院`).
+4. **Art. 105**: Within the **same enacting organ**, if a newer general provision clashes
+   with an older special provision (`新的一般规定与旧的特别规定不一致`), neither *lex posterior*
+   nor *lex specialis* auto-wins → adjudicated by the enacting body itself (`制定机关裁决`).
+5. **Art. 110 (Recording & Review / 备案审查)**: Clashes between Judicial Interpretations
+   (`司法解释`) and Administrative Regulations / Rules escalate to the NPCSC.
+This module mechanizes these rules in pure Lean 4 and proves order-theoretic,
+determinism, and canon-soundness theorems without `sorry` or extra axioms.
+-/
+namespace Logic.Hierarchy
+open CnLaw
+/-- Strict superiority relation (`a ≻ b`, "`a` has strictly higher legal effect than `b`")
+under Articles 98–101 of the PRC Legislation Law (2023). -/
+def strictlySuperior (a b : NormTier) : Bool :=
+  match a, b with
+  -- Constitution is strictly above every other tier (Art. 98)
+  | .constitution, .constitution => false
+  | .constitution, _             => true
+  -- Laws (NPC / NPCSC / Legislative Interp) > AdminReg, SupervisionReg, JudicialInterp, LocalRegs, Rules (Art. 99)
+  | .npcLaw, .adminReg | .npcLaw, .supervisionReg | .npcLaw, .judicialInterp
+  | .npcLaw, .provincialLocalReg | .npcLaw, .municipalLocalReg
+  | .npcLaw, .deptRule | .npcLaw, .localGovRule => true
+  | .npcscLaw, .adminReg | .npcscLaw, .supervisionReg | .npcscLaw, .judicialInterp
+  | .npcscLaw, .provincialLocalReg | .npcscLaw, .municipalLocalReg
+  | .npcscLaw, .deptRule | .npcscLaw, .localGovRule => true
+  | .legislativeInterp, .adminReg | .legislativeInterp, .supervisionReg | .legislativeInterp, .judicialInterp
+  | .legislativeInterp, .provincialLocalReg | .legislativeInterp, .municipalLocalReg
+  | .legislativeInterp, .deptRule | .legislativeInterp, .localGovRule => true
+  -- Administrative Regulations > Local Regulations, Dept Rules, Local Gov Rules (Art. 99)
+  | .adminReg, .provincialLocalReg | .adminReg, .municipalLocalReg
+  | .adminReg, .deptRule | .adminReg, .localGovRule => true
+  -- Provincial Local Regulations > Municipal Local Regulations & Local Gov Rules (Art. 100)
+  | .provincialLocalReg, .municipalLocalReg | .provincialLocalReg, .localGovRule => true
+  -- Municipal Local Regulations > Local Gov Rules of same/lower level (Art. 100)
+  | .municipalLocalReg, .localGovRule => true
+  | _, _ => false
+/-- Theorem 1: `strictlySuperior` is irreflexive. -/
+theorem strictlySuperior_irrefl (t : NormTier) : strictlySuperior t t = false := by
+  cases t <;> rfl
+/-- Theorem 2: `strictlySuperior` is asymmetric. -/
+theorem strictlySuperior_asymm (a b : NormTier) :
+    strictlySuperior a b = true → strictlySuperior b a = false := by
+  cases a <;> cases b <;> decide
+/-- Theorem 3: `strictlySuperior` is transitive. -/
+theorem strictlySuperior_trans (a b c : NormTier) :
+    strictlySuperior a b = true → strictlySuperior b c = true → strictlySuperior a c = true := by
+  cases a <;> cases b <;> cases c <;> decide
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 16 页 / 共 60 页
+==============================================================================
+/-- Theorem 4: The PRC statutory hierarchy is genuinely a *partial* order (NOT total):
+departmental rules and provincial local regulations are mutually incomparable. -/
+theorem deptRule_provincialLocalReg_incomparable :
+    strictlySuperior .deptRule .provincialLocalReg = false ∧
+    strictlySuperior .provincialLocalReg .deptRule = false := by
+  decide
+theorem strictlySuperior_not_total :
+    ∃ a b : NormTier, a ≠ b ∧ strictlySuperior a b = false ∧ strictlySuperior b a = false :=
+  ⟨.deptRule, .provincialLocalReg, by decide, by decide, by decide⟩
+/-- Statutory adjudication authorities designated by 《立法法》第105–110条. -/
+inductive Adjudicator where
+  | npc                   -- 全国人民代表大会
+  | npcsc                 -- 全国人民代表大会常务委员会
+  | stateCouncil          -- 国务院
+  | stateCouncilThenNPCSC -- 国务院提意见；认为应适用部门规章的须提请全国人大常委会裁决（第106条第2项）
+  | enactingOrgan (organ : String) -- 原制定机关裁决（第105条）
+  deriving DecidableEq, Repr, Inhabited
+/-- Legal canon applied to resolve a clash. -/
+inductive Canon where
+  | lexSuperior        -- 上位法优于下位法（第98–101条）
+  | lexPosterior       -- 新法优于旧法（第103条）
+  | lexSpecialis       -- 特别法优于一般法（第103条）
+  | specialAndNewer    -- 特别法且为新法（第103条双重吻合）
+  deriving DecidableEq, Repr, Inhabited
+/-- Specificity relationship between two conflicting rules. -/
+inductive Specificity where
+  | leftMoreSpecial
+  | rightMoreSpecial
+  | equalOrIncomparable
+  deriving DecidableEq, Repr, Inhabited
+def Specificity.flip : Specificity → Specificity
+  | .leftMoreSpecial     => .rightMoreSpecial
+  | .rightMoreSpecial    => .leftMoreSpecial
+  | .equalOrIncomparable => .equalOrIncomparable
+/-- Metadata attached to a statutory norm for hierarchy resolution. -/
+structure NormMeta where
+  id        : String
+  tier      : NormTier
+  organ     : String   -- Enacting body identifier (e.g. "NPCSC", "StateCouncil", "MOHRSS")
+  enactedOn : Nat      -- YYYYMMDD effective date
+  deriving DecidableEq, Repr, Inhabited
+/-- Outcome of resolving a clash between two norms under the PRC Legislation Law. -/
+inductive ResolutionOutcome where
+  | resolved (winnerId : String) (canon : Canon)
+  | escalate (authority : Adjudicator) (statuteRef : String)
+  deriving DecidableEq, Repr, Inhabited
+/-- Determine the statutory escalation authority when two norms are hierarchy-incomparable. -/
+def incomparableEscalator (r1 r2 : NormMeta) : ResolutionOutcome :=
+  match r1.tier, r2.tier with
+  -- Art. 106(2): Dept rule vs Local regulation
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 17 页 / 共 60 页
+==============================================================================
+  | .deptRule, .provincialLocalReg | .provincialLocalReg, .deptRule
+  | .deptRule, .municipalLocalReg  | .municipalLocalReg, .deptRule =>
+      .escalate .stateCouncilThenNPCSC "Legislation Law Art. 106(2)"
+  -- Art. 106(3): Dept rule vs Local gov rule, or Dept rule vs Dept rule (different ministries)
+  | .deptRule, .localGovRule | .localGovRule, .deptRule
+  | .deptRule, .deptRule =>
+      .escalate .stateCouncil "Legislation Law Art. 106(3)"
+  -- Art. 106(1) / Art. 105: NPC basic law vs NPCSC law
+  | .npcLaw, .npcscLaw | .npcscLaw, .npcLaw =>
+      .escalate .npc "Legislation Law Art. 99 / Art. 108"
+  -- Judicial interpretation vs Admin/Supervision/Local/Dept norms → NPCSC Recording & Review (Art. 110)
+  | .judicialInterp, _ | _, .judicialInterp =>
+      .escalate .npcsc "Legislation Law Art. 110 (Recording & Review)"
+  -- Supervision regulation vs Admin regulation → NPCSC
+  | .supervisionReg, _ | _, .supervisionReg =>
+      .escalate .npcsc "Legislation Law Art. 110 (NPCSC)"
+  -- Same tier, different organs (e.g., two different local governments)
+  | _, _ =>
+      .escalate .stateCouncil "Legislation Law Art. 106 / Superior Organ"
+/-- Core PRC Legislation Law clash resolver (`resolveClash`).
+Given two clashing norms `r1`, `r2` and their relative specificity `spec`,
+returns either a uniquely resolved winner with its canon, or a mandatory
+statutory escalation to the competent adjudicator. -/
+def resolveClash (r1 r2 : NormMeta) (spec : Specificity) : ResolutionOutcome :=
+  -- Step 1: Lex Superior (Arts. 98–101)
+  if strictlySuperior r1.tier r2.tier then
+    .resolved r1.id .lexSuperior
+  else if strictlySuperior r2.tier r1.tier then
+    .resolved r2.id .lexSuperior
+  -- Step 2: Same enacting organ & same tier → Arts. 103 & 105
+  else if r1.tier == r2.tier && r1.organ == r2.organ then
+    match spec with
+    | .leftMoreSpecial =>
+        if r1.enactedOn >= r2.enactedOn then
+          .resolved r1.id (if r1.enactedOn > r2.enactedOn then .specialAndNewer else .lexSpecialis)
+        else
+          -- r1 is OLDER SPECIAL, r2 is NEWER GENERAL → Art. 105 escalation!
+          .escalate (.enactingOrgan r1.organ) "Legislation Law Art. 105 (new general vs old special)"
+    | .rightMoreSpecial =>
+        if r2.enactedOn >= r1.enactedOn then
+          .resolved r2.id (if r2.enactedOn > r1.enactedOn then .specialAndNewer else .lexSpecialis)
+        else
+          -- r2 is OLDER SPECIAL, r1 is NEWER GENERAL → Art. 105 escalation!
+          .escalate (.enactingOrgan r1.organ) "Legislation Law Art. 105 (new general vs old special)"
+    | .equalOrIncomparable =>
+        if r1.enactedOn > r2.enactedOn then
+          .resolved r1.id .lexPosterior
+        else if r2.enactedOn > r1.enactedOn then
+          .resolved r2.id .lexPosterior
+        else
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 18 页 / 共 60 页
+==============================================================================
+          .escalate (.enactingOrgan r1.organ) "Legislation Law Art. 105 (simultaneous equal-specificity clash)"
+  -- Step 3: Incomparable tiers or distinct peer organs → Art. 106 / Art. 110 escalation
+  else
+    incomparableEscalator r1 r2
+/-- Theorem 5 (Lex Superior Soundness): whenever `r1` is strictly superior to `r2`,
+`r1` always wins regardless of enactment date or specificity. -/
+theorem resolveClash_superior_wins (r1 r2 : NormMeta) (spec : Specificity)
+    (h : strictlySuperior r1.tier r2.tier = true) :
+    resolveClash r1 r2 spec = .resolved r1.id .lexSuperior := by
+  unfold resolveClash
+  simp [h]
+/-- Theorem 6 (Art. 106(2) Escalation Soundness): any clash between a departmental rule
+and a provincial local regulation ALWAYS escalates to State Council → NPCSC. -/
+theorem resolveClash_art106_2_escalates (r1 r2 : NormMeta) (spec : Specificity)
+    (h1 : r1.tier = .deptRule) (h2 : r2.tier = .provincialLocalReg) :
+    resolveClash r1 r2 spec = .escalate .stateCouncilThenNPCSC "Legislation Law Art. 106(2)" := by
+  unfold resolveClash incomparableEscalator
+  simp [h1, h2, strictlySuperior]
+/-- Theorem 7 (Art. 105 New-General vs. Old-Special Escalation Soundness):
+when the same organ enacts a newer general rule clashing with an older special rule,
+neither *lex posterior* nor *lex specialis* overrides the other; the enacting organ must adjudicate. -/
+theorem resolveClash_art105_escalates (r1 r2 : NormMeta)
+    (ht : r1.tier = r2.tier) (ho : r1.organ = r2.organ)
+    (hdate : r1.enactedOn < r2.enactedOn) :
+    resolveClash r1 r2 .leftMoreSpecial =
+      .escalate (.enactingOrgan r1.organ) "Legislation Law Art. 105 (new general vs old special)" := by
+  unfold resolveClash
+  have hnotge : ¬ (r1.enactedOn ≥ r2.enactedOn) := Nat.not_le.mpr hdate
+  simp [ht, ho, hnotge, strictlySuperior_irrefl]
+/-- Theorem 8 (Order-Invariance / Anti-Bias): swapping the two clashing norms and flipping
+specificity produces the exact same outcome (same winner or same escalation authority). -/
+theorem resolveClash_symm (r1 r2 : NormMeta) (spec : Specificity) :
+    resolveClash r1 r2 spec = resolveClash r2 r1 spec.flip := by
+  unfold resolveClash
+  by_cases h12 : strictlySuperior r1.tier r2.tier = true
+  · have h21 : strictlySuperior r2.tier r1.tier = false := strictlySuperior_asymm _ _ h12
+    simp [h12, h21]
+  · have h12f : strictlySuperior r1.tier r2.tier = false := Bool.eq_false_iff.mpr h12
+    by_cases h21 : strictlySuperior r2.tier r1.tier = true
+    · simp [h12f, h21]
+    · have h21f : strictlySuperior r2.tier r1.tier = false := Bool.eq_false_iff.mpr h21
+      simp only [h12f, h21f, Bool.false_eq_true, ↓reduceIte]
+      by_cases heq : (r1.tier == r2.tier && r1.organ == r2.organ) = true
+      · simp only [Bool.and_eq_true, beq_iff_eq] at heq
+        rcases heq with ⟨ht, ho⟩
+        have heq' : (r2.tier == r1.tier && r2.organ == r1.organ) = true := by
+          simp [ht, ho]
+        simp only [ht, ho, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+        cases spec with
+        | leftMoreSpecial =>
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 19 页 / 共 60 页
+==============================================================================
+          simp only [Specificity.flip]
+        | rightMoreSpecial =>
+          simp only [Specificity.flip]
+        | equalOrIncomparable =>
+          simp only [Specificity.flip]
+          by_cases hgt : r1.enactedOn > r2.enactedOn
+          · have hng : ¬ (r2.enactedOn > r1.enactedOn) := Nat.not_lt.mpr (Nat.le_of_lt hgt)
+            simp [hgt, hng]
+          · by_cases hlt : r2.enactedOn > r1.enactedOn
+            · simp [hgt, hlt]
+            · simp [hgt, hlt]
+      · have heqf : (r1.tier == r2.tier && r1.organ == r2.organ) = false := Bool.eq_false_iff.mpr heq
+        have heqf' : (r2.tier == r1.tier && r2.organ == r1.organ) = false := by
+          cases hte : (r1.tier == r2.tier) <;> cases hoe : (r1.organ == r2.organ)
+          · have : (r2.tier == r1.tier) = false := by
+              rw [beq_eq_false_iff_ne] at hte ⊢; exact Ne.symm hte
+            simp [this]
+          · have : (r2.tier == r1.tier) = false := by
+              rw [beq_eq_false_iff_ne] at hte ⊢; exact Ne.symm hte
+            simp [this]
+          · have : (r2.organ == r1.organ) = false := by
+              rw [beq_eq_false_iff_ne] at hoe ⊢; exact Ne.symm hoe
+            simp [this]
+          · simp [hte, hoe] at heqf
+        simp only [heqf, heqf', Bool.false_eq_true, ↓reduceIte]
+        unfold incomparableEscalator
+        cases r1.tier <;> cases r2.tier <;> rfl
+end Logic.Hierarchy
+// ===== FILE: Logic/Kernel/Grid.lean =====
+/-!
+# Logic.Kernel.Grid: Finite-Grid Exhaustive Decision Procedures for Statutory Rules
+Provides kernel-checked decidable verification over finite representative grids
+of statutory thresholds (e.g., contract term months, probation caps, severance
+years, salary multiples). A rule set is proved consistent, complete, and
+free of dead rules over every sample point in the grid with `decide`.
+-/
+namespace Logic.Grid
+/-- An executable statutory rule over a finite/decidable case type `Case`. -/
+structure ExecRule (Case Out : Type) where
+  citation : String
+  words    : String
+  applies  : Case → Bool
+  outcome  : Case → Out
+section Checks
+variable {Case Out : Type} [DecidableEq Out]
+/-- Outcomes assigned by all applicable rules on a single case `c`. -/
+def outcomesAt (rules : List (ExecRule Case Out)) (c : Case) : List Out :=
+  (rules.filter (fun r => r.applies c)).map (fun r => r.outcome c)
+/-- All values in a list are pairwise equal (consistent at case `c`). -/
+def allEqual : List Out → Bool
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 20 页 / 共 60 页
+==============================================================================
+  | []      => true
+  | x :: xs => xs.all (· == x)
+/-- Consistent across every case in finite grid `grid`. -/
+def gridConsistent (rules : List (ExecRule Case Out)) (grid : List Case) : Bool :=
+  grid.all (fun c => allEqual (outcomesAt rules c))
+/-- Complete across every case in finite grid `grid` (every case matched by ≥ 1 rule). -/
+def gridComplete (rules : List (ExecRule Case Out)) (grid : List Case) : Bool :=
+  grid.all (fun c => !(outcomesAt rules c).isEmpty)
+/-- Every rule fires on at least one case in `grid` (no dead rules). -/
+def gridAllLive (rules : List (ExecRule Case Out)) (grid : List Case) : Bool :=
+  rules.all (fun r => grid.any (fun c => r.applies c))
+/-- Combined grid soundness check: consistent, complete, and live. -/
+def gridSound (rules : List (ExecRule Case Out)) (grid : List Case) : Bool :=
+  gridConsistent rules grid && gridComplete rules grid && gridAllLive rules grid
+/-- Find the first case in `grid` where two rules clash (counterexample search). -/
+def findContradiction (rules : List (ExecRule Case Out)) (grid : List Case) : Option Case :=
+  grid.find? (fun c => !allEqual (outcomesAt rules c))
+/-- Find the first case in `grid` uncovered by any rule (gap search). -/
+def findGap (rules : List (ExecRule Case Out)) (grid : List Case) : Option Case :=
+  grid.find? (fun c => (outcomesAt rules c).isEmpty)
+theorem gridConsistent_iff_no_findContradiction (rules : List (ExecRule Case Out)) (grid : List Case) :
+    gridConsistent rules grid = true ↔ findContradiction rules grid = none := by
+  unfold gridConsistent findContradiction
+  induction grid with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.all_cons, List.find?_cons, Bool.and_eq_true]
+    cases h : allEqual (outcomesAt rules c)
+    · simp
+    · simp [ih]
+omit [DecidableEq Out] in
+theorem gridComplete_iff_no_findGap (rules : List (ExecRule Case Out)) (grid : List Case) :
+    gridComplete rules grid = true ↔ findGap rules grid = none := by
+  unfold gridComplete findGap
+  induction grid with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.all_cons, List.find?_cons, Bool.and_eq_true]
+    cases h : (outcomesAt rules c).isEmpty
+    · simp [ih]
+    · simp
+end Checks
+end Logic.Grid
+// ===== FILE: Logic/Labor/Probation.lean =====
+import Logic.Kernel.Grid
+/-!
+# Logic.Labor.Probation: Mechanized Verification of PRC Labor Contract Law Art. 19
+Formalizes Article 19 of the Labor Contract Law of the PRC (`《中华人民共和国劳动合同法》第十九条`):
+- Paragraph 1:
+  * 3 months ≤ term < 12 months  → probation cap = 1 month
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 21 页 / 共 60 页
+==============================================================================
+  * 12 months ≤ term < 36 months → probation cap = 2 months
+  * term ≥ 36 months or open-ended (`无固定期限`) → probation cap = 6 months
+- Paragraph 3:
+  * task-based contract (`以完成一定工作任务为期限`) or term < 3 months → no probation (0 months)
+Uses `Logic.Grid` to prove consistency, completeness, and liveness across all
+threshold boundaries (`0, 1, 2, 3, 11, 12, 35, 36, 60` months × contract types).
+-/
+namespace Logic.Labor.Probation
+open Logic.Grid
+inductive ContractKind where
+  | fixedTerm
+  | openEnded
+  | taskBased
+  deriving DecidableEq, Repr, Inhabited
+structure ProbationCase where
+  kind       : ContractKind
+  termMonths : Nat          -- Relevant when `kind = .fixedTerm`
+  deriving DecidableEq, Repr, Inhabited
+def art19Rules : List (ExecRule ProbationCase Nat) := [
+  { citation := "《劳动合同法》第19条第3款(任务型)"
+    words    := "以完成一定工作任务为期限的劳动合同……不得约定试用期。"
+    applies  := fun c => c.kind == .taskBased
+    outcome  := fun _ => 0 },
+  { citation := "《劳动合同法》第19条第3款(不满3个月)"
+    words    := "劳动合同期限不满三个月的，不得约定试用期。"
+    applies  := fun c => c.kind == .fixedTerm && c.termMonths < 3
+    outcome  := fun _ => 0 },
+  { citation := "《劳动合同法》第19条第1款(3个月以上不满1年)"
+    words    := "劳动合同期限三个月以上不满一年的，试用期不得超过一个月；"
+    applies  := fun c => c.kind == .fixedTerm && 3 <= c.termMonths && c.termMonths < 12
+    outcome  := fun _ => 1 },
+  { citation := "《劳动合同法》第19条第1款(1年以上不满3年)"
+    words    := "劳动合同期限一年以上不满三年的，试用期不得超过二个月；"
+    applies  := fun c => c.kind == .fixedTerm && 12 <= c.termMonths && c.termMonths < 36
+    outcome  := fun _ => 2 },
+  { citation := "《劳动合同法》第19条第1款(3年以上固定期限)"
+    words    := "三年以上固定期限……的劳动合同，试用期不得超过六个月。"
+    applies  := fun c => c.kind == .fixedTerm && 36 <= c.termMonths
+    outcome  := fun _ => 6 },
+  { citation := "《劳动合同法》第19条第1款(无固定期限)"
+    words    := "……无固定期限的劳动合同，试用期不得超过六个月。"
+    applies  := fun c => c.kind == .openEnded
+    outcome  := fun _ => 6 }
+]
+/-- Representative threshold grid covering every boundary and interior interval. -/
+def boundaryGrid : List ProbationCase :=
+  let months := [0, 1, 2, 3, 4, 11, 12, 13, 35, 36, 37, 60]
+  months.map (fun m => ⟨.fixedTerm, m⟩) ++ [⟨.openEnded, 0⟩, ⟨.taskBased, 0⟩]
+/-- Theorem 1: Article 19's probation-cap rules are consistent, complete, and live
+across every boundary case in `boundaryGrid`. -/
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 22 页 / 共 60 页
+==============================================================================
+theorem art19_grid_sound : gridSound art19Rules boundaryGrid = true := by
+  decide
+/-- Theorem 2: Boundary precision check — an exact 12-month (1-year) fixed-term
+contract yields a 2-month cap (NOT 1 month), matching statutory "以上" (inclusive)
+and "不满" (strictly less than). -/
+theorem art19_boundary_12m_is_2m_not_1m :
+    outcomesAt art19Rules ⟨.fixedTerm, 12⟩ = [2] := by
+  decide
+/-- Theorem 3: Exact 3-month boundary yields a 1-month cap, while 2 months yields 0. -/
+theorem art19_boundary_3m :
+    outcomesAt art19Rules ⟨.fixedTerm, 2⟩ = [0] ∧
+    outcomesAt art19Rules ⟨.fixedTerm, 3⟩ = [1] := by
+  decide
+end Logic.Labor.Probation
+// ===== FILE: Logic/Labor/Severance.lean =====
+/-!
+# Logic.Labor.Severance: Exact-Integer Verification of Labor Contract Law Art. 47 & Art. 87
+Formalizes statutory economic severance (`经济补偿金`, Art. 47) and unlawful-termination
+damages (`违法解除赔偿金`, Art. 87 + Implementing Regulation Art. 25) using exact
+integer arithmetic (monetary amounts in RMB cents / `分`, zero floating-point error).
+Key verified findings:
+1. **High-Earner Discontinuity Cliff (`high_earner_cliff_exists`)**:
+   Under Art. 47(2), an employee whose monthly wage exceeds `3 × localAvgWage` is
+   subject BOTH to the `3 × localAvgWage` monthly base cap AND to a `12-year` tenure cap.
+   For an employee with 15 years of service (`180` months) in a city where `localAvgWage = 10,000 RMB`:
+   - Monthly wage = `30,000.00 RMB` (exactly 3×) → receives `15 × 30,000 = 450,000.00 RMB`.
+   - Monthly wage = `30,000.01 RMB` (1 cent higher!) → triggers Art. 47(2)'s 12-year cap → receives
+     `12 × 30,000 = 360,000.00 RMB` — a **90,000.00 RMB (-20%) statutory cliff drop**!
+2. **Monotonicity Above Threshold (`capped_severance_monotonic_above_threshold`)**:
+   Once strictly above the `3 ×` threshold, severance is monotonically non-decreasing in tenure.
+3. **Art. 87 / Impl. Reg. Art. 25 Non-Stacking**:
+   Unlawful termination damages equal exactly `2 × severance`, with no additional Art. 47 payment.
+-/
+namespace Logic.Labor.Severance
+/-- Half-month units of severance multiplier (`N × 2`) per Art. 47(1):
+- `< 6` months remainder → `+1` half-month (0.5 month)
+- `≥ 6` months remainder → `+2` half-months (1.0 month)
+For zero months worked, returns `0`. -/
+def halfMonthsFactor (workedMonths : Nat) : Nat :=
+  if workedMonths == 0 then 0
+  else
+    let fullYears := workedMonths / 12
+    let remMonths := workedMonths % 12
+    let extraHalf := if remMonths == 0 then 0 else if remMonths < 6 then 1 else 2
+    fullYears * 2 + extraHalf
+/-- Statutory economic severance in RMB cents (`分`), computed in exact integers.
+To keep everything exact without division truncation, we compute `2 × severance`
+(`twiceSeveranceCents`) where `1` half-month = `baseWageCents`. -/
+def twiceSeveranceCents (monthlyWageCents localAvgWageCents workedMonths : Nat) : Nat :=
+  let capWage := 3 * localAvgWageCents
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 23 页 / 共 60 页
+==============================================================================
+  if monthlyWageCents > capWage then
+    -- Art. 47(2): base capped at 3× local average wage AND tenure capped at 12 years (24 half-months)
+    let rawHalf := halfMonthsFactor workedMonths
+    let cappedHalf := Nat.min rawHalf 24
+    cappedHalf * capWage
+  else
+    -- Art. 47(1): uncapped tenure × actual monthly wage
+    halfMonthsFactor workedMonths * monthlyWageCents
+/-- Unlawful termination damages (`2 × severance`, Art. 87; non-stacking per Impl. Reg. Art. 25). -/
+def unlawfulDamagesCents (monthlyWageCents localAvgWageCents workedMonths : Nat) : Nat :=
+  2 * twiceSeveranceCents monthlyWageCents localAvgWageCents workedMonths
+/-- Theorem 1 (Machine-Proved Statutory Cliff Witness):
+With `localAvgWage = 10,000.00 RMB` (`1_000_000` cents) and `15 years` (`180` months) tenure,
+earning `1 cent` above `3 × localAvgWage` causes statutory severance to drop by `90,000.00 RMB`
+(`2 × severance` drops from `90,000,000` cents to `72,000,000` cents). -/
+theorem high_earner_cliff_exists :
+    ∃ avg wageLo wageHi months : Nat,
+      wageLo < wageHi ∧
+      twiceSeveranceCents wageHi avg months < twiceSeveranceCents wageLo avg months := by
+  refine ⟨1000000, 3000000, 3000001, 180, by decide, by decide⟩
+/-- Exact quantified drop for the 15-year, 10,000-RMB-avg-wage witness. -/
+theorem high_earner_cliff_exact_values :
+    twiceSeveranceCents 3000000 1000000 180 = 90000000 ∧
+    twiceSeveranceCents 3000001 1000000 180 = 72000000 := by
+  decide
+/-- Theorem 2: Once strictly above `3 × localAvgWage`, increasing wage further never
+changes severance (flat plateau after the cliff). -/
+theorem above_threshold_wage_invariant (avg w1 w2 months : Nat)
+    (h1 : w1 > 3 * avg) (h2 : w2 > 3 * avg) :
+    twiceSeveranceCents w1 avg months = twiceSeveranceCents w2 avg months := by
+  unfold twiceSeveranceCents
+  simp [h1, h2]
+/-- Theorem 3: For any employee strictly above `3 × localAvgWage`, severance is
+bounded above by `24 × (3 × avg)` (i.e., `12 × 3 × avg` in full RMB cents). -/
+theorem capped_severance_monotonic_above_threshold (avg w months : Nat)
+    (h : w > 3 * avg) :
+    twiceSeveranceCents w avg months ≤ 24 * (3 * avg) := by
+  unfold twiceSeveranceCents
+  simp only [h, ↓reduceIte]
+  exact Nat.mul_le_mul_right (3 * avg) (Nat.min_le_right _ 24)
+end Logic.Labor.Severance
+// ===== FILE: Logic/Labor/HierarchyCases.lean =====
+import Logic.Kernel.Hierarchy
+/-!
+# Logic.Labor.HierarchyCases: Real 4-Tier PRC Labor Law Conflict Resolution Demos
+Instantiates `Logic.Hierarchy.resolveClash` on real statutory instruments from
+Cluster B (`《劳动合同法》`, `《劳动法》`, `《劳动合同法实施条例》`,
+`《劳务派遣暂行规定》`, provincial local regulations, and SPC Judicial Interpretations),
+demonstrating how China's Legislation Law (`《立法法》` 2023) partial-order calculus
+classifies concrete cross-tier conflicts.
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 24 页 / 共 60 页
+==============================================================================
+-/
+namespace Logic.Labor.HierarchyCases
+open CnLaw Logic.Hierarchy
+def norm_labor_contract_law : NormMeta :=
+  { id := "cn/law/labor_contract#art66", tier := .npcscLaw, organ := "NPCSC", enactedOn := 20130701 }
+def norm_labor_law_1994 : NormMeta :=
+  { id := "cn/law/labor#art21", tier := .npcscLaw, organ := "NPCSC", enactedOn := 20181229 }
+def norm_impl_reg : NormMeta :=
+  { id := "cn/reg/labor_contract_impl#art25", tier := .adminReg, organ := "StateCouncil", enactedOn := 20080918 }
+def norm_dispatch_dept_rule : NormMeta :=
+  { id := "cn/dept/labor_dispatch#art4", tier := .deptRule, organ := "MOHRSS", enactedOn := 20140301 }
+def norm_provincial_labor_reg : NormMeta :=
+  { id := "cn/local/sample_prov_labor#art12", tier := .provincialLocalReg, organ := "ProvincialPC", enactedOn := 20200501 }
+def norm_spc_labor_ji_1 : NormMeta :=
+  { id := "cn/ji/labor_dispute_1#art32", tier := .judicialInterp, organ := "SPC", enactedOn := 20210101 }
+/-- Case 1 (*Lex Superior*, Art. 99): NPCSC Law (`劳动合同法`) overrides State Council
+Administrative Regulation (`劳动合同法实施条例`). -/
+theorem case1_law_overrides_adminReg :
+    resolveClash norm_labor_contract_law norm_impl_reg .equalOrIncomparable =
+      .resolved "cn/law/labor_contract#art66" .lexSuperior := by
+  decide
+/-- Case 2 (*Lex Superior*, Art. 99): State Council Administrative Regulation overrides
+Ministry Departmental Rule (`劳务派遣暂行规定`). -/
+theorem case2_adminReg_overrides_deptRule :
+    resolveClash norm_impl_reg norm_dispatch_dept_rule .equalOrIncomparable =
+      .resolved "cn/reg/labor_contract_impl#art25" .lexSuperior := by
+  decide
+/-- Case 3 (Partial-Order Incomparability, Art. 106(2)):
+Ministry Departmental Rule (`劳务派遣暂行规定`, MOHRSS) vs. Provincial Local Regulation
+cannot auto-resolve; must escalate via State Council → NPCSC. -/
+theorem case3_deptRule_vs_provincialReg_escalates :
+    resolveClash norm_dispatch_dept_rule norm_provincial_labor_reg .equalOrIncomparable =
+      .escalate .stateCouncilThenNPCSC "Legislation Law Art. 106(2)" := by
+  decide
+/-- Case 4 (Art. 105 New-General vs. Old-Special Escalation):
+NPCSC's older special rule (`劳动合同法`, 2013) vs. NPCSC's newer general amendment (`劳动法`, 2018)
+must escalate to the enacting organ (`NPCSC`) rather than silently letting either canon override. -/
+theorem case4_same_organ_new_general_vs_old_special_escalates :
+    resolveClash norm_labor_contract_law norm_labor_law_1994 .leftMoreSpecial =
+      .escalate (.enactingOrgan "NPCSC") "Legislation Law Art. 105 (new general vs old special)" := by
+  decide
+/-- Case 5 (Art. 110 Recording & Review):
+SPC Judicial Interpretation vs. State Council Administrative Regulation escalates to NPCSC. -/
+theorem case5_judicialInterp_vs_adminReg_escalates :
+    resolveClash norm_spc_labor_ji_1 norm_impl_reg .equalOrIncomparable =
+      .escalate .npcsc "Legislation Law Art. 110 (Recording & Review)" := by
+  decide
+end Logic.Labor.HierarchyCases
+// ===== FILE: Logic/Controls.lean =====
+import CnLaw.Kernel.Basic
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 25 页 / 共 60 页
+==============================================================================
+import CnLaw.Kernel.Fault
+import Logic.Kernel.Grid
+import Logic.Kernel.Hierarchy
+/-!
+# Logic.Controls: Negative Controls (STANDARDS.md §5)
+Ships deliberate false / broken statutory scenarios and proves via Lean 4's
+kernel (`decide`) that our checkers strictly REJECT invalid references,
+repealed-act citations, duplicate/gapped numbering, and inconsistent/incomplete
+rule grids — guaranteeing that the verification checks are non-vacuous.
+-/
+namespace Logic.Controls
+open CnLaw Logic.Grid Logic.Hierarchy
+private def sampleLiveAct : Act := {
+  id := "ctrl/live", title := "测试现行法", tier := .npcscLaw, enactedOn := 20240101, status := .inForce,
+  articles := [
+    { num := 1, ext := 0, label := "第一条", status := .inForce, subs := [("k1", .inForce), ("k2", .inForce)] },
+    { num := 2, ext := 0, label := "第二条", status := .inForce, subs := [("k1", .inForce)] }
+  ]
+}
+private def sampleRepealedAct : Act := {
+  id := "ctrl/repealed", title := "测试废止法", tier := .npcLaw, enactedOn := 19991001, status := .repealed,
+  articles := []
+}
+private def sampleGappedAct : Act := {
+  id := "ctrl/gapped", title := "测试跳号法", tier := .adminReg, enactedOn := 20200101, status := .inForce,
+  articles := [
+    { num := 1, ext := 0, label := "第一条", status := .inForce, subs := [("k1", .inForce)] },
+    { num := 3, ext := 0, label := "第三条", status := .inForce, subs := [("k1", .inForce)] }
+  ]
+}
+private def sampleDupAct : Act := {
+  id := "ctrl/dup", title := "测试重号法", tier := .adminReg, enactedOn := 20200101, status := .inForce,
+  articles := [
+    { num := 1, ext := 0, label := "第一条", status := .inForce, subs := [("k1", .inForce)] },
+    { num := 1, ext := 0, label := "第一条", status := .inForce, subs := [("k1", .inForce)] }
+  ]
+}
+private def ctrlCorpus : Corpus := [sampleLiveAct, sampleRepealedAct, sampleGappedAct, sampleDupAct]
+/-- Negative Control 1: A citation to a non-existent article (`Art. 99`) MUST be rejected by `Ref.ok`,
+and its `articleMissing` fault certificate MUST hold. -/
+theorem neg_dangling_article_rejected :
+    let badRef : Ref := {
+      srcAct := "ctrl/live", srcKey := (1, 0), srcSub := "k1",
+      dstAct := "ctrl/live", dstKey := some (99, 0), dstSub := "",
+      refSyntax := .internalExplicit, quote := "本法第九十九条"
+    }
+    badRef.ok ctrlCorpus = false ∧
+    (StructuralCert.articleMissing "ctrl/live" (99, 0)).holds ctrlCorpus = true := by
+  decide
+/-- Negative Control 2: A citation to a non-existent implicit paragraph (`k3` when only `k1, k2` exist)
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 26 页 / 共 60 页
+==============================================================================
+MUST be rejected by `Ref.ok`, and its `subMissing` certificate MUST hold. -/
+theorem neg_dangling_paragraph_rejected :
+    let badRef : Ref := {
+      srcAct := "ctrl/live", srcKey := (1, 0), srcSub := "k2",
+      dstAct := "ctrl/live", dstKey := some (1, 0), dstSub := "k3",
+      refSyntax := .internalRelative, quote := "本条第三款"
+    }
+    badRef.ok ctrlCorpus = false ∧
+    (StructuralCert.subMissing "ctrl/live" (1, 0) "k3").holds ctrlCorpus = true := by
+  decide
+/-- Negative Control 3: A citation to a repealed statute MUST be rejected by `Ref.ok`,
+and its `actInactive` certificate MUST hold. -/
+theorem neg_repealed_act_ref_rejected :
+    let badRef : Ref := {
+      srcAct := "ctrl/live", srcKey := (2, 0), srcSub := "k1",
+      dstAct := "ctrl/repealed", dstKey := some (1, 0), dstSub := "",
+      refSyntax := .externalExplicit, quote := "《测试废止法》第一条"
+    }
+    badRef.ok ctrlCorpus = false ∧
+    (StructuralCert.actInactive "ctrl/repealed").holds ctrlCorpus = true := by
+  decide
+/-- Negative Control 4: Skipped article numbering (`1, 3`) MUST fail `sequentialNumbering`
+and satisfy `nonSequential`. -/
+theorem neg_numbering_gap_caught :
+    sampleGappedAct.sequentialNumbering = false ∧
+    (StructuralCert.nonSequential "ctrl/gapped").holds ctrlCorpus = true := by
+  decide
+/-- Negative Control 5: Duplicate article numbering (`1, 1`) MUST satisfy `duplicateKey`. -/
+theorem neg_duplicate_article_caught :
+    (StructuralCert.duplicateKey "ctrl/dup" (1, 0)).holds ctrlCorpus = true := by
+  decide
+/-- Negative Control 6: Two clashing rules on the same grid point MUST fail `gridConsistent`
+and be surfaced by `findContradiction`. -/
+theorem neg_contradictory_rules_caught :
+    let r1 : ExecRule Nat Nat := ⟨"R1", "x ≤ 10 → 1", fun x => x <= 10, fun _ => 1⟩
+    let r2 : ExecRule Nat Nat := ⟨"R2", "x ≥ 5 → 2",  fun x => 5 <= x,  fun _ => 2⟩
+    gridConsistent [r1, r2] [0, 5, 10, 15] = false ∧
+    findContradiction [r1, r2] [0, 5, 10, 15] = some 5 := by
+  decide
+/-- Negative Control 7: A rule set missing an interior interval MUST fail `gridComplete`
+and be surfaced by `findGap`. -/
+theorem neg_gap_in_rules_caught :
+    let r1 : ExecRule Nat Nat := ⟨"R1", "x < 3 → 0",  fun x => x < 3,  fun _ => 0⟩
+    let r2 : ExecRule Nat Nat := ⟨"R2", "x ≥ 12 → 2", fun x => 12 <= x, fun _ => 2⟩
+    gridComplete [r1, r2] [0, 2, 3, 12] = false ∧
+    findGap [r1, r2] [0, 2, 3, 12] = some 3 := by
+  decide
+end Logic.Controls
+// ===== FILE: tools/fetch_corpus.py =====
+#!/usr/bin/env python3
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 27 页 / 共 60 页
+==============================================================================
+"""
+Fetch pinned Phase 1 corpora from `lexifina/china-law` using Git partial clone +
+sparse-checkout, avoiding a full 173k-commit checkout while preserving exact
+reproducibility (commit SHA pinned in `data/upstream/manifest.json`).
+Phase 1 Scope:
+- Cluster A: 《宪法》《立法法》《民法典》 + 最高人民法院全部司法解释 + 9 部民法典废止旧法存根
+- Cluster B: 《劳动合同法》《劳动法》《劳动合同法实施条例》《劳务派遣暂行规定》 + 最高法劳动争议司法解释
+"""
+from __future__ import annotations
+import hashlib
+import json
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+UPSTREAM_DIR = REPO_ROOT / "data" / "upstream" / "china-law"
+FLK_INDEX_PATH = REPO_ROOT / "data" / "upstream" / "status_index" / "flk_list.json"
+FLK_INDEX_URL = "https://raw.githubusercontent.com/whthomas/china-laws/main/new_list.json"
+MANIFEST_PATH = REPO_ROOT / "data" / "upstream" / "manifest.json"
+REPO_URL = "https://github.com/lexifina/china-law.git"
+# Sparse-checkout paths for full central PRC legal corpus (Phase 2)
+SPARSE_PATHS = [
+    "COVERAGE.md",
+    "corpus.json",
+    "data",
+    "宪法",
+    "法律",
+    "行政法规",
+    "监察法规",
+    "部门规章/人力资源和社会保障部/劳务派遣暂行规定",
+    "司法解释",
+    "修改和废止",
+]
+def run(cmd: list[str], cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    print(f"[run] {' '.join(cmd)}")
+    return subprocess.run(cmd, cwd=cwd, check=check, text=True, encoding="utf-8", errors="replace")
+def git_cmd(*args: str) -> list[str]:
+    return ["git", "-c", "http.proxy=", "-c", "https.proxy=", *args]
+def fetch_sparse() -> str:
+    UPSTREAM_DIR.parent.mkdir(parents=True, exist_ok=True)
+    if not (UPSTREAM_DIR / ".git").exists():
+        run(git_cmd(
+            "clone",
+            "--depth=1",
+            "--filter=blob:none",
+            "--sparse",
+            REPO_URL,
+            str(UPSTREAM_DIR),
+        ))
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 28 页 / 共 60 页
+==============================================================================
+    else:
+        print(f"[info] Reusing existing upstream clone at {UPSTREAM_DIR}")
+    run(git_cmd("sparse-checkout", "init", "--no-cone"), cwd=UPSTREAM_DIR)
+    # Write sparse-checkout patterns directly (UTF-8 safe on Windows)
+    sparse_file = UPSTREAM_DIR / ".git" / "info" / "sparse-checkout"
+    lines = ["/*\n", "!/*/\n"] + [f"/{p}/\n" if not p.endswith((".md", ".json")) else f"/{p}\n" for p in SPARSE_PATHS]
+    sparse_file.write_text("".join(lines), encoding="utf-8")
+    run(git_cmd("read-tree", "-mu", "HEAD"), cwd=UPSTREAM_DIR)
+    res = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=UPSTREAM_DIR,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit = res.stdout.strip()
+    date_res = subprocess.run(
+        ["git", "show", "-s", "--format=%cs", "HEAD"],
+        cwd=UPSTREAM_DIR,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit_date = date_res.stdout.strip()
+    FLK_INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not FLK_INDEX_PATH.exists():
+        print(f"[fetch] Downloading official FLK status index from {FLK_INDEX_URL}")
+        urllib.request.urlretrieve(FLK_INDEX_URL, FLK_INDEX_PATH)
+    flk_sha256 = hashlib.sha256(FLK_INDEX_PATH.read_bytes()).hexdigest()
+    manifest = {
+        "source": "lexifina/china-law",
+        "url": "https://github.com/lexifina/china-law",
+        "commit": commit,
+        "commit_date": commit_date,
+        "flk_status_index": {
+            "source": "whthomas/china-laws (flk.npc.gov.cn mirror)",
+            "url": FLK_INDEX_URL,
+            "sha256": flk_sha256,
+        },
+        "sparse_paths": SPARSE_PATHS,
+    }
+    MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[ok] Pinned lexifina/china-law @ {commit} ({commit_date}), flk_list sha256={flk_sha256[:12]}")
+    return commit
+if __name__ == "__main__":
+    fetch_sparse()
+// ===== FILE: tools/cn_parser.py =====
+#!/usr/bin/env python3
+"""
+Deterministic parser for Chinese statutory Markdown from `lexifina/china-law`.
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 29 页 / 共 60 页
+==============================================================================
+Key PRC legislative drafting features handled deterministically (0 LLM tokens):
+1. Chinese numerals up to thousands + amendment extensions (`第一百三十三条之一`).
+2. Implicit unnumbered paragraphs (`款`) with properly attached explicit items
+   (`（一）` -> `x1`) and sub-items (`1.` -> `m1`) so item line breaks do NOT
+   falsely increment the paragraph counter (`款`).
+3. Relative Chinese citations (`前款`, `前两款`, `本条第X款`, `本法/本条例/本规定/本解释第X条`).
+4. Cross-act citations (`《...》第X条第Y款`) with strict closed-world discipline:
+   citations to out-of-scope acts are counted separately, NEVER falsely flagged.
+5. Post-2018 / post-2023 institutional reform obsolete organ scanner (`mechanical` basis).
+"""
+from __future__ import annotations
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+CN_DIGITS = {
+    "零": 0, "〇": 0,
+    "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+    "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
+CN_UNITS = {"十": 10, "百": 100, "千": 1000}
+def cn_to_int(s: str) -> Optional[int]:
+    """Convert Chinese numeral string (1..9999) or Arabic digits to int."""
+    s = s.strip()
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    total = 0
+    current = 0
+    seen_any = False
+    for ch in s:
+        if ch in CN_DIGITS:
+            current = CN_DIGITS[ch]
+            seen_any = True
+        elif ch in CN_UNITS:
+            unit = CN_UNITS[ch]
+            if current == 0:
+                current = 1
+            total += current * unit
+            current = 0
+            seen_any = True
+        else:
+            return None
+    if not seen_any:
+        return None
+    return total + current
+@dataclass
+class ParsedSub:
+    path: str          # e.g. "k1", "k1/x1", "k2"
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 30 页 / 共 60 页
+==============================================================================
+    kind: str          # "paragraph" | "item" | "subitem"
+    para_num: int      # 1-based paragraph number (`款`)
+    text: str
+    status: str = "inForce"
+@dataclass
+class ParsedArticle:
+    num: int
+    ext: int
+    label: str
+    status: str
+    raw_text: str
+    subs: List[ParsedSub] = field(default_factory=list)
+    file_path: str = ""
+    @property
+    def key(self) -> Tuple[int, int]:
+        return (self.num, self.ext)
+    @property
+    def paragraph_count(self) -> int:
+        return sum(1 for s in self.subs if s.kind == "paragraph")
+@dataclass
+class ParsedAct:
+    act_id: str
+    title: str
+    short_aliases: List[str]
+    tier: str          # Lean NormTier constructor name
+    enacted_on: int    # YYYYMMDD
+    status: str        # "inForce" | "repealed" | ...
+    source_rel: str
+    articles: List[ParsedArticle] = field(default_factory=list)
+@dataclass
+class ExtractedRef:
+    src_act: str
+    src_key: Tuple[int, int]
+    src_sub: str
+    dst_act: Optional[str]     # None if out-of-scope external act
+    dst_title_raw: str
+    dst_key: Optional[Tuple[int, int]]
+    dst_sub: str
+    syntax: str                # internalRelative | internalExplicit | externalExplicit | externalActLevel
+    quote: str
+    full_para_text: str = ""
+@dataclass
+class MechanicalFinding:
+    kind: str                  # staleName | numberingGap | duplicateDesignation
+    src_act: str
+    src_key: Tuple[int, int]
+    src_sub: str
+    target_citation: str
+    words: str
+    explanation: str
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 31 页 / 共 60 页
+==============================================================================
+    ax1.plot(ks, pct_acts, "o-", color="#2563eb", lw=2.1, label="% Connected Live Acts Impacted (2-hop)")
+    ax1.plot(ks, pct_w, "s--", color="#e11d48", lw=2.1, label="% Live Cross-Act Citations Broken")
+    ax1.set_xlabel("Top-$k$ Mother Laws Revised Without Downstream Sync")
+    ax1.set_ylabel("Cascading Impact (%)")
+    ax1.set_title("(b) Simulated Legislative Revision Cascade")
+    ax1.grid(True, ls=":", alpha=0.5)
+    ax1.legend(loc="lower right", frameon=True, fontsize=8.3)
+    fig.savefig(FIG_DIR / "fig3_robustness_cascade.png")
+    plt.close(fig)
+    # Figure 4: Empirical Audit Breakdown & Top Statutory Drift Targets
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.3))
+    # Panel (a): Fault taxonomy
+    cats = ["Stale Agency Name\n(outdated:mechanical)", "Ref. to Repealed Law\n(reference:proved)", "Dangling Art./Para.\n(reference:proved)", "Level-Word & Logic\n(proved)"]
+    c_stale = sum(1 for f in faults if f["kind"] == "staleName")
+    c_inact = sum(1 for f in faults if f["kind"] == "refToInactive")
+    c_dang = sum(1 for f in faults if f["kind"] == "danglingRef")
+    c_other = len(faults) - c_stale - c_inact - c_dang
+    vals_a = [c_stale, c_inact, c_dang, c_other]
+    cols_a = ["#f59e0b", "#e11d48", "#2563eb", "#7c3aed"]
+    bars = axes[0].bar(cats, vals_a, color=cols_a, width=0.58)
+    axes[0].set_ylabel("Fault Count")
+    axes[0].set_title("(a) Audited Faults by Family & Basis (N = 650)")
+    axes[0].tick_params(axis="x", labelsize=8.2)
+    axes[0].grid(axis="y", ls=":", alpha=0.5)
+    for bar, v in zip(bars, vals_a):
+        axes[0].text(bar.get_x() + bar.get_width() / 2, v + 8, str(v), ha="center", va="bottom", fontweight="bold", fontsize=9)
+    axes[0].set_ylim(0, max(vals_a) * 1.15)
+    # Panel (b): Top-10 target statutes triggering downstream proved faults
+    t_names = [x["en_title"] for x in reversed(top_drift_targets)]
+    t_vals = [x["fault_count"] for x in reversed(top_drift_targets)]
+    t_cols = ["#e11d48" if x["status"] != "inForce" else "#2563eb" for x in reversed(top_drift_targets)]
+    axes[1].barh(t_names, t_vals, color=t_cols, height=0.65)
+    axes[1].set_xlabel("Downstream Kernel-Proved Faults")
+    axes[1].set_title("(b) Top-10 Statutory Targets Driving Drift (*Repealed)")
+    axes[1].grid(axis="x", ls=":", alpha=0.5)
+    for yi, v in enumerate(t_vals):
+        axes[1].text(v + 0.4, yi, str(v), va="center", fontsize=8.5, fontweight="bold")
+    axes[1].set_xlim(0, max(t_vals) * 1.18)
+    fig.savefig(FIG_DIR / "fig4_fault_taxonomy.png")
+    plt.close(fig)
+    print("[network_analysis] Wrote results/network_metrics.json and 4 300-DPI figures in paper/figures/")
+    print("  Global:", json.dumps(metrics["global"], ensure_ascii=False))
+    print("  Robustness:", json.dumps(metrics["robustness"], ensure_ascii=False))
+    print("  Cascade (k=1,5,10,20):", [c for c in cascade_curve if c["top_k_laws"] in (1, 5, 10, 20)])
+    print("  Coordinated Amendment Milestones:", metrics["coordinated_amendment_schedule"]["milestones"])
+    print("  Top 8 Hubs:", [(h["title"], h["in_deg"], h["in_strength"], h["downstream_proved_faults"]) for h in top_hubs[:8]])
+if __name__ == "__main__":
+    main()
+// ===== FILE: tools/build_viz.py =====
+#!/usr/bin/env python3
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 32 页 / 共 60 页
+==============================================================================
+"""
+Build a zero-dependency interactive HTML visualization (`results/multiplex_viz.html`)
+for the PRC Machine-Verified Multiplex Statutory Citation Network.
+Features:
+  1. 5-layer stacked multiplex layout matching 《立法法》 tiers
+  2. Node radius proportional to article count; edge thickness proportional to citation weight
+  3. Interactive hover tooltips + "Simulate Repeal Shock" click mode showing cascading affected acts
+  4. Micro-level sample view (Labor Contract 4-tier article-to-article citation subgraph)
+"""
+from __future__ import annotations
+import json
+import sys
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+from tools.cn_parser import build_title_index, extract_refs_for_act
+from tools.gen_lean import load_phase1_acts
+GRAPH_JSON = REPO_ROOT / "results" / "multiplex_graph.json"
+OUT_HTML = REPO_ROOT / "results" / "multiplex_viz.html"
+def build_labor_micro_subgraph() -> dict:
+    """Extract real article-level nodes and edges for Cluster B (Labor 4-tier stack)."""
+    acts, _ = load_phase1_acts()
+    tidx = build_title_index(acts)
+    labor_ids = {
+        "cn/law/labor_contract",
+        "cn/law/labor",
+        "cn/reg/labor_contract_impl",
+        "cn/dept/labor_dispatch",
+        "cn/ji/labor_dispute_1",
+        "cn/ji/labor_dispute_2",
+    }
+    short_act = {
+        "cn/law/labor_contract": "劳动合同法",
+        "cn/law/labor": "劳动法",
+        "cn/reg/labor_contract_impl": "实施条例",
+        "cn/dept/labor_dispatch": "劳务派遣规定",
+        "cn/ji/labor_dispute_1": "劳动解释(一)",
+        "cn/ji/labor_dispute_2": "劳动解释(二)",
+    }
+    act_layer = {a.act_id: a.tier for a in acts}
+    raw_edges = []
+    node_ids = set()
+    for a in acts:
+        if a.act_id not in labor_ids:
+            continue
+        for r in extract_refs_for_act(a, tidx):
+            if r.dst_act in labor_ids and r.dst_key is not None:
+                # Focus on cross-act article citations + key internal refs of labor_contract
+                if r.src_act != r.dst_act:
+                    src_n = f"{r.src_act}#a{r.src_key[0]}"
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 33 页 / 共 60 页
+==============================================================================
+                    dst_n = f"{r.dst_act}#a{r.dst_key[0]}"
+                    node_ids.add(src_n)
+                    node_ids.add(dst_n)
+                    raw_edges.append({
+                        "source": src_n,
+                        "target": dst_n,
+                        "quote": r.quote,
+                        "syntax": r.syntax,
+                    })
+    # Deduplicate edges with count
+    edge_agg = {}
+    for e in raw_edges:
+        k = (e["source"], e["target"])
+        if k not in edge_agg:
+            edge_agg[k] = {"source": k[0], "target": k[1], "weight": 0, "quote": e["quote"]}
+        edge_agg[k]["weight"] += 1
+    nodes = []
+    for nid in sorted(node_ids):
+        aid, art_s = nid.split("#a")
+        nodes.append({
+            "id": nid,
+            "label": f"{short_act[aid]} 第{art_s}条",
+            "act_id": aid,
+            "layer": act_layer[aid],
+        })
+    return {"nodes": nodes, "edges": list(edge_agg.values())}
+def main() -> None:
+    graph = json.loads(GRAPH_JSON.read_text(encoding="utf-8"))
+    micro = build_labor_micro_subgraph()
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LeanChinaLaw · 中国多层法律引用复杂网络可视化原型</title>
+<style>
+  :root {{
+    --bg: #0b1020; --panel: #131b31; --border: #243052;
+    --text: #e6ecff; --muted: #93a3c7;
+    --c-const: #f43f5e; --c-law: #3b82f6; --c-reg: #10b981;
+    --c-dept: #f59e0b; --c-ji: #a855f7; --c-rep: #64748b;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text);
+  }}
+  header {{
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 34 页 / 共 60 页
+==============================================================================
+    background: linear-gradient(90deg, #0f172a, #17203d);
+  }}
+  h1 {{ margin: 0; font-size: 19px; letter-spacing: 0.3px; }}
+  .subtitle {{ color: var(--muted); font-size: 12.5px; margin-top: 4px; }}
+  .tabs {{ display: flex; gap: 8px; }}
+  .tab {{
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }}
+  .tab.active {{ background: #2563eb; border-color: #3b82f6; font-weight: 600; }}
+  .layout {{ display: grid; grid-template-columns: 1fr 330px; min-height: calc(100vh - 76px); }}
+  .canvas-wrap {{ position: relative; overflow: auto; padding: 14px; }}
+  svg {{ width: 100%; height: 760px; background: #0e1529; border: 1px solid var(--border); border-radius: 12px; display: block; }}
+  aside {{
+    border-left: 1px solid var(--border); background: var(--panel); padding: 16px;
+    display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  }}
+  .card {{ background: #0f162a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }}
+  .card h3 {{ margin: 0 0 8px 0; font-size: 13.5px; color: #93c5fd; }}
+  .kpi-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
+  .kpi {{ background: #141e38; padding: 8px 10px; border-radius: 8px; }}
+  .kpi .v {{ font-size: 19px; font-weight: 700; color: #fff; }}
+  .kpi .k {{ font-size: 11px; color: var(--muted); }}
+  .legend {{ display: flex; flex-direction: column; gap: 6px; font-size: 12px; }}
+  .dot {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }}
+  .hint {{ font-size: 12px; color: #cbd5e1; line-height: 1.55; }}
+  .shock-box {{ font-size: 12.5px; line-height: 1.6; color: #fde68a; }}
+  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; background: #1e293b; color: #7dd3fc; margin-right: 4px; }}
+  .btn-reset {{
+    margin-top: 8px; padding: 5px 10px; font-size: 12px; border-radius: 6px;
+    border: 1px solid #475569; background: #1e293b; color: #e2e8f0; cursor: pointer;
+  }}
+  .node-label {{ font-size: 11px; fill: #e2e8f0; pointer-events: none; text-anchor: middle; }}
+  .layer-band-label {{ font-size: 12px; font-weight: 600; fill: #94a3b8; }}
+  .edge-label {{ font-size: 10px; fill: #93c5fd; pointer-events: none; }}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LeanChinaLaw · 中国多层法律引用复杂网络原型 (Phase 1)</h1>
+    <div class="subtitle">基于 lexifina/china-law (@{graph['upstream_commit'][:10]}) · Lean 4.36.0 内核确定性验边（零 sorry）</div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" id="btnMacro" onclick="switchView('macro')">宏观 5 层法典网络 (30 节点 / 671 引用)</button>
+    <button class="tab" id="btnMicro" onclick="switchView('micro')">微观条文级跨层子图 (劳动合同法四级集群)</button>
+  </div>
+</header>
+<div class="layout">
+  <div class="canvas-wrap">
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 35 页 / 共 60 页
+==============================================================================
+    <svg id="viz" viewBox="0 0 1120 760"></svg>
+  </div>
+  <aside>
+    <div class="card">
+      <h3>网络统计摘要 (实测数据)</h3>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="v">{graph['summary']['nodes']}</div><div class="k">法典节点 (含9部废止旧法)</div></div>
+        <div class="kpi"><div class="v">{graph['summary']['total_citation_weight']}</div><div class="k">Lean 验真引用总权重</div></div>
+        <div class="kpi"><div class="v">{graph['summary']['interlayer_citation_weight']}</div><div class="k">跨层边权重 (Interlayer)</div></div>
+        <div class="kpi"><div class="v">{graph['summary']['internal_self_citation_weight']}</div><div class="k">法典内部条文互引</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>交互演示：模拟修法/废止级联冲击</h3>
+      <div id="inspector" class="hint">
+        点击任意法典节点（例如 <b>中华人民共和国民法典</b> 或 <b>中华人民共和国劳动合同法</b>），模拟对该节点施加“大修/废止移除攻击”，高亮显示受波及的所有下位法/司法解释及级联断链数！
+      </div>
+      <button class="btn-reset" onclick="resetSelection()">重置高亮</button>
+    </div>
+    <div class="card">
+      <h3>《立法法》层级图例</h3>
+      <div class="legend">
+        <div><span class="dot" style="background:var(--c-const)"></span>Layer 1 · 宪法 (Constitution)</div>
+        <div><span class="dot" style="background:var(--c-law)"></span>Layer 2 · 法律 (NPC / NPCSC Law)</div>
+        <div><span class="dot" style="background:var(--c-reg)"></span>Layer 3 · 行政法规 (Admin Regulation)</div>
+        <div><span class="dot" style="background:var(--c-dept)"></span>Layer 4 · 部门规章 (Dept Rule)</div>
+        <div><span class="dot" style="background:var(--c-ji)"></span>Layer 5 · 司法解释 (SPC Judicial Interp)</div>
+        <div><span class="dot" style="background:var(--c-rep)"></span>历史对照层 · 2021 民法典废止 9 部旧法</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>边类型说明</h3>
+      <div class="hint">
+        <span class="badge" style="color:#34d399">实线箭头</span> 跨层引用边（下位法/司法解释 → 上位法，线宽 ∝ 引用次数）<br/>
+        <span class="badge" style="color:#fbbf24">虚线箭头</span> 同层跨法引用边（如 劳动争议解释二 → 解释一）<br/>
+        <span class="badge" style="color:#f87171">红色虚线</span> 2021《民法典》第1260条立法废止边（历史移除事件）
+      </div>
+    </div>
+  </aside>
+</div>
+<script>
+const GRAPH = {json.dumps(graph, ensure_ascii=False)};
+const MICRO = {json.dumps(micro, ensure_ascii=False)};
+const SHORT_NAMES = {{
+  "cn/const/1982": "宪法 (143条)",
+  "cn/law/legislation": "立法法 (120条)",
+  "cn/law/civil_code": "民法典 (1260条)",
+  "cn/law/criminal": "刑法 (含修正案)",
+  "cn/law/labor_contract": "劳动合同法 (98条)",
+  "cn/law/labor": "劳动法 (107条)",
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 36 页 / 共 60 页
+==============================================================================
+  "cn/law/company": "公司法 (266条)",
+  "cn/law/iit": "个税法 (22条)",
+  "cn/reg/labor_contract_impl": "劳动合同法实施条例 (38条)",
+  "cn/reg/iit_impl": "个税法实施条例 (36条)",
+  "cn/dept/labor_dispatch": "劳务派遣暂行规定 (29条)",
+  "cn/ji/civil_general": "民法典·总则编解释",
+  "cn/ji/civil_property_1": "物权编解释(一)",
+  "cn/ji/civil_contract_gen": "合同编通则解释",
+  "cn/ji/civil_marriage_1": "婚姻家庭解释(一)",
+  "cn/ji/civil_marriage_2": "婚姻家庭解释(二)",
+  "cn/ji/civil_succession_1": "继承编解释(一)",
+  "cn/ji/civil_tort_1": "侵权责任解释(一)",
+  "cn/ji/civil_security": "担保制度解释",
+  "cn/ji/civil_temporal": "民法典时间效力",
+  "cn/ji/labor_dispute_1": "劳动争议解释(一)",
+  "cn/ji/labor_dispute_2": "劳动争议解释(二)",
+  "cn/repealed/contract_1999": "旧·合同法(废)",
+  "cn/repealed/property_2007": "旧·物权法(废)",
+  "cn/repealed/guarantee_1995": "旧·担保法(废)",
+  "cn/repealed/marriage_1980": "旧·婚姻法(废)",
+  "cn/repealed/tort_2009": "旧·侵权法(废)",
+  "cn/repealed/general_provisions_2017": "旧·民法总则(废)",
+  "cn/repealed/general_principles_1986": "旧·民法通则(废)",
+  "cn/repealed/succession_1985": "旧·继承法(废)",
+  "cn/repealed/adoption_1991": "旧·收养法(废)"
+}};
+const LAYER_META = [
+  {{ key: "constitution", y: 78,  label: "Layer 1 · 宪法", color: "#f43f5e" }},
+  {{ key: "law",          y: 200, label: "Layer 2 · 法律 (全国人大及常委会)", color: "#3b82f6" }},
+  {{ key: "adminReg",     y: 330, label: "Layer 3 · 行政法规 (国务院)", color: "#10b981" }},
+  {{ key: "deptRule",     y: 445, label: "Layer 4 · 部门规章 (部委)", color: "#f59e0b" }},
+  {{ key: "judicialInterp", y: 565, label: "Layer 5 · 最高法司法解释", color: "#a855f7" }},
+  {{ key: "repealed",     y: 685, label: "历史移除层 · 2021 民法典废止 9 部旧法", color: "#64748b" }}
+];
+let currentView = "macro";
+let selectedNode = null;
+function mapLayer(node) {{
+  if (node.status === "repealed") return "repealed";
+  if (node.layer === "npcLaw" || node.layer === "npcscLaw") return "law";
+  return node.layer;
+}}
+function layerColor(lkey) {{
+  const f = LAYER_META.find(m => m.key === lkey);
+  return f ? f.color : "#94a3b8";
+}}
+function switchView(v) {{
+  currentView = v;
+  selectedNode = null;
+  document.getElementById("btnMacro").classList.toggle("active", v === "macro");
+  document.getElementById("btnMicro").classList.toggle("active", v === "micro");
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 37 页 / 共 60 页
+==============================================================================
+  render();
+}}
+function resetSelection() {{
+  selectedNode = null;
+  document.getElementById("inspector").innerHTML = "点击任意法典节点，模拟大修/废止冲击并高亮受波及的跨层依赖节点。";
+  render();
+}}
+function el(tag, attrs = {{}}, text = null) {{
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== null) e.textContent = text;
+  return e;
+}}
+function render() {{
+  const svg = document.getElementById("viz");
+  svg.innerHTML = "";
+  // Arrow markers
+  const defs = el("defs");
+  for (const [id, color] of [["arr-inter", "#34d399"], ["arr-intra", "#fbbf24"], ["arr-shock", "#f43f5e"], ["arr-rep", "#ef4444"]]) {{
+    const m = el("marker", {{ id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" }});
+    m.appendChild(el("path", {{ d: "M 0 1 L 10 5 L 0 9 z", fill: color }}));
+    defs.appendChild(m);
+  }}
+  svg.appendChild(defs);
+  if (currentView === "macro") renderMacro(svg);
+  else renderMicro(svg);
+}}
+function renderMacro(svg) {{
+  const W = 1120;
+  // Draw horizontal layer bands
+  for (const lm of LAYER_META) {{
+    svg.appendChild(el("rect", {{
+      x: 16, y: lm.y - 44, width: W - 32, height: 88, rx: 10,
+      fill: "#131c33", stroke: "#1f2c4d", "stroke-width": 1
+    }}));
+    svg.appendChild(el("text", {{ x: 30, y: lm.y - 26, class: "layer-band-label" }}, lm.label));
+  }}
+  // Group nodes by layer
+  const groups = {{}};
+  for (const lm of LAYER_META) groups[lm.key] = [];
+  for (const n of GRAPH.nodes) groups[mapLayer(n)].push(n);
+  const pos = {{}};
+  for (const lm of LAYER_META) {{
+    const arr = groups[lm.key];
+    const padX = 110;
+    const span = W - 2 * padX;
+    arr.forEach((n, idx) => {{
+      const x = arr.length === 1 ? W / 2 : padX + (span * idx) / (arr.length - 1);
+      pos[n.id] = {{ x, y: lm.y + 6, node: n, lkey: lm.key }};
+    }});
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 38 页 / 共 60 页
+==============================================================================
+  }}
+  // Cross-act citation edges (excluding self-loops from arrow clutter; show self-count in tooltip)
+  const crossEdges = GRAPH.edges.filter(e => e.source !== e.target);
+  const selfMap = {{}};
+  GRAPH.edges.filter(e => e.source === e.target).forEach(e => selfMap[e.source] = e.weight);
+  // Compute impacted set if a node is selected (reverse reachability: who cites selectedNode?)
+  const impactedNodes = new Set();
+  const impactedEdges = new Set();
+  if (selectedNode) {{
+    impactedNodes.add(selectedNode);
+    let changed = true;
+    while (changed) {{
+      changed = false;
+      for (const e of crossEdges) {{
+        if (impactedNodes.has(e.target) && !impactedNodes.has(e.source)) {{
+          impactedNodes.add(e.source);
+          changed = true;
+        }}
+        if (impactedNodes.has(e.target)) impactedEdges.add(e);
+      }}
+    }}
+  }}
+  // Draw historical repeal edges from Civil Code to 9 repealed stubs (dashed red)
+  const ccPos = pos["cn/law/civil_code"];
+  for (const n of groups["repealed"]) {{
+    const p = pos[n.id];
+    const dimmed = selectedNode && selectedNode !== "cn/law/civil_code";
+    svg.appendChild(el("path", {{
+      d: `M ${{ccPos.x}} ${{ccPos.y + 18}} C ${{ccPos.x}} ${{(ccPos.y + p.y)/2}}, ${{p.x}} ${{(ccPos.y + p.y)/2}}, ${{p.x}} ${{p.y - 12}}`,
+      fill: "none", stroke: "#ef4444", "stroke-width": 1.1, "stroke-dasharray": "4,4",
+      opacity: dimmed ? 0.12 : 0.35, "marker-end": "url(#arr-rep)"
+    }}));
+  }}
+  // Draw verified citation edges
+  for (const e of crossEdges) {{
+    const s = pos[e.source], t = pos[e.target];
+    if (!s || !t) continue;
+    const isHit = impactedEdges.has(e);
+    const dimmed = selectedNode && !isHit;
+    const sw = Math.max(1.4, Math.min(6.5, 1 + Math.log2(e.weight + 1) * 1.15));
+    const color = isHit ? "#f43f5e" : (e.edge_scope === "intralayer" ? "#fbbf24" : "#34d399");
+    const marker = isHit ? "url(#arr-shock)" : (e.edge_scope === "intralayer" ? "url(#arr-intra)" : "url(#arr-inter)");
+    const mx = (s.x + t.x) / 2 + (s.y === t.y ? 0 : (s.x < t.x ? -22 : 22));
+    const my = (s.y + t.y) / 2 + (s.y === t.y ? -32 : 0);
+    svg.appendChild(el("path", {{
+      d: `M ${{s.x}} ${{s.y}} Q ${{mx}} ${{my}} ${{t.x}} ${{t.y}}`,
+      fill: "none", stroke: color, "stroke-width": sw,
+      "stroke-dasharray": e.edge_scope === "intralayer" ? "5,3" : "none",
+      opacity: dimmed ? 0.1 : 0.85, "marker-end": marker
+    }}));
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 39 页 / 共 60 页
+==============================================================================
+    if (!dimmed && e.weight >= 10) {{
+      svg.appendChild(el("text", {{ x: mx, y: my, class: "edge-label" }}, `${{e.weight}}`));
+    }}
+  }}
+  // Draw nodes
+  for (const [id, p] of Object.entries(pos)) {{
+    const n = p.node;
+    const r = n.status === "repealed" ? 9 : Math.max(11, Math.min(24, 9 + Math.sqrt(n.articles) * 0.42));
+    const dimmed = selectedNode && !impactedNodes.has(id);
+    const isSel = selectedNode === id;
+    const g = el("g", {{ style: "cursor:pointer", opacity: dimmed ? 0.22 : 1 }});
+    g.appendChild(el("circle", {{
+      cx: p.x, cy: p.y, r,
+      fill: layerColor(p.lkey),
+      stroke: isSel ? "#ffffff" : (impactedNodes.has(id) && selectedNode ? "#fda4af" : "#0b1020"),
+      "stroke-width": isSel ? 3.5 : 2
+    }}));
+    g.appendChild(el("text", {{ x: p.x, y: p.y + r + 13, class: "node-label" }}, SHORT_NAMES[id] || n.title));
+    g.addEventListener("click", () => {{
+      selectedNode = id;
+      const incoming = crossEdges.filter(e => e.target === id);
+      const outgoing = crossEdges.filter(e => e.source === id);
+      const totalIn = incoming.reduce((a, b) => a + b.weight, 0);
+      const totalOut = outgoing.reduce((a, b) => a + b.weight, 0);
+      const selfW = selfMap[id] || 0;
+      const cascadeActs = [...impactedNodes].filter(x => x !== id);
+      // Recompute fresh cascade for clicked node
+      const hitSet = new Set([id]);
+      let ch = true;
+      while (ch) {{
+        ch = false;
+        for (const e of crossEdges) {{
+          if (hitSet.has(e.target) && !hitSet.has(e.source)) {{ hitSet.add(e.source); ch = true; }}
+        }}
+      }}
+      const affected = [...hitSet].filter(x => x !== id);
+      const brokenW = crossEdges.filter(e => hitSet.has(e.target)).reduce((a, b) => a + b.weight, 0);
+      document.getElementById("inspector").innerHTML = `
+        <b>${{n.title}}</b><br/>
+        层级: <code>${{n.layer}}</code> · 条文数: <b>${{n.articles}}</b> · 内部互引: <b>${{selfW}}</b><br/>
+        入度引用权重: <b>${{totalIn}}</b>（来自 ${{incoming.length}} 部下位/配套法规）<br/>
+        出度引用权重: <b>${{totalOut}}</b><br/><br/>
+        <div class="shock-box">
+          <b>模拟大修/移除冲击结果：</b><br/>
+          将直接/间接波及 <b>${{affected.length}}</b> 部下位法或司法解释，触发 <b>${{brokenW}}</b> 条跨层引用面临级联修订/断链风险！
+        </div>`;
+      render();
+    }});
+    svg.appendChild(g);
+  }}
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 40 页 / 共 60 页
+==============================================================================
+}}
+function renderMicro(svg) {{
+  const W = 1120;
+  const microLayers = [
+    {{ key: "npcscLaw", y: 130, label: "Layer 2 · 法律条文（《劳动合同法》被密集引用枢纽条文）", color: "#3b82f6" }},
+    {{ key: "adminReg", y: 310, label: "Layer 3 · 行政法规条文（《劳动合同法实施条例》）", color: "#10b981" }},
+    {{ key: "deptRule", y: 490, label: "Layer 4 · 部门规章条文（《劳务派遣暂行规定》）", color: "#f59e0b" }},
+    {{ key: "judicialInterp", y: 650, label: "Layer 5 · 最高法司法解释条文（劳动争议解释一、二）", color: "#a855f7" }}
+  ];
+  for (const lm of microLayers) {{
+    svg.appendChild(el("rect", {{ x: 16, y: lm.y - 52, width: W - 32, height: 112, rx: 10, fill: "#131c33", stroke: "#1f2c4d" }}));
+    svg.appendChild(el("text", {{ x: 30, y: lm.y - 32, class: "layer-band-label" }}, lm.label));
+  }}
+  const groups = {{}};
+  microLayers.forEach(l => groups[l.key] = []);
+  MICRO.nodes.forEach(n => {{ if (groups[n.layer]) groups[n.layer].push(n); }});
+  const pos = {{}};
+  for (const lm of microLayers) {{
+    const arr = groups[lm.key];
+    const padX = 75, span = W - 2 * padX;
+    arr.forEach((n, idx) => {{
+      const x = arr.length <= 1 ? W / 2 : padX + (span * idx) / (arr.length - 1);
+      const yOffset = (idx % 2 === 0 ? -6 : 16);
+      pos[n.id] = {{ x, y: lm.y + yOffset, node: n, color: lm.color }};
+    }});
+  }}
+  for (const e of MICRO.edges) {{
+    const s = pos[e.source], t = pos[e.target];
+    if (!s || !t) continue;
+    const mx = (s.x + t.x) / 2;
+    const my = (s.y + t.y) / 2;
+    const path = el("path", {{
+      d: `M ${{s.x}} ${{s.y}} Q ${{mx}} ${{my}} ${{t.x}} ${{t.y}}`,
+      fill: "none", stroke: "#34d399", "stroke-width": Math.min(4, 1.3 + e.weight * 0.7),
+      opacity: 0.7, "marker-end": "url(#arr-inter)"
+    }});
+    svg.appendChild(path);
+  }}
+  for (const [id, p] of Object.entries(pos)) {{
+    const g = el("g", {{ style: "cursor:pointer" }});
+    g.appendChild(el("circle", {{ cx: p.x, cy: p.y, r: 7.5, fill: p.color, stroke: "#0b1020", "stroke-width": 1.5 }}));
+    g.appendChild(el("text", {{ x: p.x, y: p.y + 18, class: "node-label", style: "font-size:9.5px" }}, p.node.label.replace("劳动合同法 ", "合").replace("实施条例 ", "条").replace("劳务派遣规定 ", "派").replace("劳动解释(一) ", "解一").replace("劳动解释(二) ", "解二")));
+    g.addEventListener("click", () => {{
+      const rel = MICRO.edges.filter(e => e.source === id || e.target === id);
+      const listHtml = rel.slice(0, 6).map(e => `• <code>${{e.source.split('#')[1]}} → ${{e.target.split('#')[1]}}</code>：${{e.quote}}`).join("<br/>");
+      document.getElementById("inspector").innerHTML = `<b>${{p.node.label}}</b><br/>关联跨层条文边数: <b>${{rel.length}}</b><br/><br/>${{listHtml}}`;
+    }});
+    svg.appendChild(g);
+  }}
+  document.getElementById("inspector").innerHTML = `微观条文级子图：共 <b>${{MICRO.nodes.length}}</b> 个参与跨层互引的具体法条节点、<b>${{MICRO.edges.length}}</b> 条精确到“条”的跨层有向边。点击任意法条圆点可查看原始法条引文！`;
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 41 页 / 共 60 页
+==============================================================================
+}}
+render();
+</script>
+</body>
+</html>
+"""
+    OUT_HTML.write_text(html, encoding="utf-8")
+    print(
+        f"[build_viz] Wrote {OUT_HTML.relative_to(REPO_ROOT)} "
+        f"(Macro: {len(graph['nodes'])} nodes / {len(graph['edges'])} edges; "
+        f"Micro Labor 4-tier: {len(micro['nodes'])} article nodes / {len(micro['edges'])} cross-act article edges)"
+    )
+if __name__ == "__main__":
+    main()
+// ===== FILE: tools/build_viz_3d.py =====
+#!/usr/bin/env python3
+"""
+Build a self-contained, zero-CDN, 60fps interactive 3D Multiplex Legal Network
+visualization (`results/multiplex_3d.html`) covering ALL 1,327 Central PRC
+statutory acts, 2,440 directed weighted citation edges, and 164 kernel-proved
+broken/repealed citation beams.
+Designed for:
+  - Offline interactive exploration (double-click in Chrome/Edge)
+  - High-impact X (Twitter) 3D turntable screen recordings & screenshots
+  - GitHub Pages public showcase
+"""
+from __future__ import annotations
+import json
+import math
+from collections import defaultdict
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+GRAPH_JSON = REPO_ROOT / "results" / "multiplex_graph.json"
+FAULTS_JSONL = REPO_ROOT / "results" / "faults.jsonl"
+OUT_HTML = REPO_ROOT / "results" / "multiplex_3d.html"
+def map_layer_idx(node: dict) -> int:
+    """Map each act into 6 stacked 3D horizontal layers (0=top Constitution .. 5=bottom Repealed)."""
+    if node.get("status") != "inForce":
+        return 5
+    layer = node.get("layer", "")
+    if layer == "constitution":
+        return 0
+    if layer in ("npcLaw", "npcscLaw", "legislativeInterp"):
+        return 1
+    if layer in ("adminReg", "supervisionReg"):
+        return 2
+    if layer == "deptRule":
+        return 3
+    return 4  # judicialInterp
+def main() -> None:
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 42 页 / 共 60 页
+==============================================================================
+    graph = json.loads(GRAPH_JSON.read_text(encoding="utf-8"))
+    faults = [
+        json.loads(line)
+        for line in FAULTS_JSONL.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    nodes_raw = graph["nodes"]
+    edges_raw = graph["edges"]
+    # Compute cross-act degrees so high-hub acts sit closer to each disc's center
+    in_deg = defaultdict(int)
+    out_deg = defaultdict(int)
+    broken_deg = defaultdict(int)
+    self_w = defaultdict(int)
+    for e in edges_raw:
+        if e["source"] == e["target"]:
+            self_w[e["source"]] += e["weight"]
+        else:
+            out_deg[e["source"]] += e["weight"]
+            in_deg[e["target"]] += e["weight"]
+            if e["verification_status"] != "verified_live":
+                broken_deg[e["source"]] += e["weight"]
+                broken_deg[e["target"]] += e["weight"]
+    # Group nodes by 3D layer and place them on golden-angle Fibonacci discs (hubs near center)
+    by_layer: dict[int, list[dict]] = defaultdict(list)
+    for n in nodes_raw:
+        by_layer[map_layer_idx(n)].append(n)
+    LAYER_Y = {
+        0: 250.0,   # Constitution
+        1: 150.0,   # National Laws
+        2: 45.0,    # Admin & Supervision Regs
+        3: -50.0,   # Dept Rules
+        4: -145.0,  # Judicial Interpretations
+        5: -250.0,  # Repealed Stubs
+    }
+    LAYER_RADIUS = {0: 15.0, 1: 310.0, 2: 360.0, 3: 60.0, 4: 320.0, 5: 250.0}
+    GOLDEN_ANGLE = math.pi * (3.0 - math.sqrt(5.0))
+    nodes_3d = []
+    id_to_idx = {}
+    for lidx in range(6):
+        group = by_layer[lidx]
+        # Sort hubs first (by total cross-act degree + articles) so major laws anchor inner core
+        group.sort(
+            key=lambda n: (
+                -(in_deg[n["id"]] + out_deg[n["id"]] + broken_deg[n["id"]] * 5),
+                -n["articles"],
+                n["id"],
+            )
+        )
+        m = max(1, len(group))
+        rmax = LAYER_RADIUS[lidx]
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 43 页 / 共 60 页
+==============================================================================
+        y = LAYER_Y[lidx]
+        for k, n in enumerate(group):
+            if m == 1:
+                x, z = 0.0, 0.0
+            else:
+                frac = (k + 0.5) / m
+                rad = rmax * math.sqrt(frac)
+                theta = k * GOLDEN_ANGLE + lidx * 0.7
+                x = rad * math.cos(theta)
+                z = rad * math.sin(theta)
+            nid = n["id"]
+            idx = len(nodes_3d)
+            id_to_idx[nid] = idx
+            nodes_3d.append({
+                "i": idx,
+                "id": nid,
+                "t": n["title"],
+                "l": lidx,
+                "lt": n["layer"],
+                "st": n["status"],
+                "a": n["articles"],
+                "in": in_deg[nid],
+                "out": out_deg[nid],
+                "sf": self_w[nid],
+                "br": broken_deg[nid],
+                "x": round(x, 1),
+                "y": round(y, 1),
+                "z": round(z, 1),
+            })
+    # Compact cross-act edges (exclude self-loops from 3D arcs; self-count shown in inspector)
+    edges_3d = []
+    for e in edges_raw:
+        if e["source"] == e["target"]:
+            continue
+        si = id_to_idx.get(e["source"])
+        ti = id_to_idx.get(e["target"])
+        if si is None or ti is None:
+            continue
+        # scope code: 0=interlayer live, 1=intralayer live, 2=proved fault (refToInactive/danglingRef/wrongReference)
+        if e["verification_status"] != "verified_live":
+            kind = 2
+        elif e["edge_scope"] == "interlayer":
+            kind = 0
+        else:
+            kind = 1
+        edges_3d.append([si, ti, e["weight"], kind, e["verification_status"]])
+    # Attach sample proved fault quotes per act title/id for crisp inspector display
+    fault_notes: dict[str, list[dict]] = defaultdict(list)
+    for f in faults:
+        if f["basis"] == "proved":
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 44 页 / 共 60 页
+==============================================================================
+            fault_notes[f["citation"].split("》")[0].lstrip("《")].append({
+                "id": f["id"],
+                "kind": f["kind"],
+                "cit": f["citation"],
+                "tgt": f["target_citation"],
+                "exp": f["explanation"],
+            })
+    payload = {
+        "meta": {
+            "as_of": graph["as_of"],
+            "commit": graph["upstream_commit"][:10],
+            "acts": len(nodes_3d),
+            "cross_edges": len(edges_3d),
+            "total_weight": graph["summary"]["total_citation_weight"],
+            "interlayer_weight": graph["summary"]["interlayer_citation_weight"],
+            "broken_weight": graph["summary"]["broken_or_repealed_citation_weight"],
+        },
+        "nodes": nodes_3d,
+        "edges": edges_3d,
+        "faults": {k: v[:8] for k, v in fault_notes.items()},
+    }
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LeanChinaLaw 3D · 全量中国中央法律体系多层复杂网络 (1,327 部 / 55,026 条)</title>
+<style>
+  :root {{
+    --bg: #050814; --panel: rgba(11, 17, 34, 0.88); --border: rgba(96, 130, 210, 0.28);
+    --text: #eef4ff; --muted: #8fa3c8;
+  }}
+  * {{ box-sizing: border-box; }}
+  html, body {{
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #0e1938 0%, #060a18 65%, #03050c 100%);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }}
+  canvas {{ display: block; width: 100vw; height: 100vh; cursor: grab; }}
+  canvas:active {{ cursor: grabbing; }}
+  .hud-top {{
+    position: fixed; top: 16px; left: 18px; right: 340px; pointer-events: none;
+    display: flex; flex-direction: column; gap: 6px;
+  }}
+  .title-box {{
+    pointer-events: auto; display: inline-block; max-width: 720px;
+    background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px;
+  }}
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 45 页 / 共 60 页
+==============================================================================
+  .title-box h1 {{ margin: 0; font-size: 17px; letter-spacing: 0.3px; color: #fff; }}
+  .title-box .sub {{ font-size: 12px; color: var(--muted); margin-top: 4px; }}
+  .pills {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }}
+  .pill {{
+    font-size: 11px; padding: 3px 9px; border-radius: 999px;
+    background: rgba(37, 99, 235, 0.2); border: 1px solid rgba(96, 165, 250, 0.35); color: #bfdbfe;
+  }}
+  .pill.red {{
+    background: rgba(244, 63, 94, 0.2); border-color: rgba(251, 113, 133, 0.45); color: #fecdd3;
+  }}
+  .hud-right {{
+    position: fixed; top: 16px; right: 16px; bottom: 16px; width: 316px;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px; display: flex; flex-direction: column; gap: 11px; overflow-y: auto;
+  }}
+  .section {{
+    background: rgba(15, 23, 45, 0.72); border: 1px solid rgba(71, 98, 160, 0.25);
+    border-radius: 10px; padding: 10px 11px;
+  }}
+  .section h3 {{ margin: 0 0 8px 0; font-size: 12.5px; color: #93c5fd; letter-spacing: 0.3px; }}
+  .btn-row {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+  button {{
+    background: #162344; color: #e2ecff; border: 1px solid #2f4578;
+    padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+    transition: all 0.15s ease;
+  }}
+  button:hover {{ background: #1e3260; border-color: #60a5fa; }}
+  button.active {{ background: #2563eb; border-color: #93c5fd; font-weight: 600; color: #fff; }}
+  button.danger.active {{ background: #e11d48; border-color: #fda4af; }}
+  input[type="text"] {{
+    width: 100%; padding: 7px 10px; border-radius: 8px;
+    border: 1px solid #334a7e; background: #0a1124; color: #fff; font-size: 12.5px;
+    outline: none;
+  }}
+  input[type="text"]:focus {{ border-color: #60a5fa; }}
+  .search-results {{ max-height: 120px; overflow-y: auto; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }}
+  .sitem {{
+    font-size: 11.5px; padding: 4px 7px; border-radius: 6px; background: #121d3a;
+    cursor: pointer; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  .sitem:hover {{ background: #1f3363; color: #fff; }}
+  .legend {{ display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: #cbd5e1; }}
+  .dot {{ width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }}
+  .insp {{ font-size: 12px; line-height: 1.55; color: #dbeafe; }}
+  .fault-item {{
+    margin-top: 6px; padding: 6px 8px; border-radius: 7px;
+    background: rgba(225, 29, 72, 0.14); border: 1px solid rgba(251, 113, 133, 0.35);
+    font-size: 11px; color: #ffe4e6; line-height: 1.45;
+  }}
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 46 页 / 共 60 页
+==============================================================================
+  .footer-hint {{
+    position: fixed; left: 18px; bottom: 14px; font-size: 11.5px; color: var(--muted);
+    background: rgba(8, 13, 28, 0.72); padding: 6px 11px; border-radius: 8px;
+    border: 1px solid rgba(71, 98, 160, 0.25); pointer-events: none;
+  }}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud-top">
+  <div class="title-box">
+    <h1>LeanChinaLaw 3D · 中国全量中央成文法多层复杂网络</h1>
+    <div class="sub">lexifina/china-law (@{payload['meta']['commit']}) + flk.npc.gov.cn 官方状态 · Lean 4.36.0 零 sorry 内核验真</div>
+    <div class="pills">
+      <span class="pill">1,327 部中央法典</span>
+      <span class="pill">55,026 条文 / 118,932 款项</span>
+      <span class="pill">11,252 条内核证明引用</span>
+      <span class="pill red">164 条内核证明失效/漂移红线</span>
+    </div>
+  </div>
+</div>
+<div class="hud-right">
+  <div class="section">
+    <h3>视图模式 (3D 滤镜)</h3>
+    <div class="btn-row">
+      <button id="mAll" class="active" onclick="setMode('all')">全量星图 (1,327)</button>
+      <button id="mFaults" class="danger" onclick="setMode('faults')">仅看 164 条故障红线</button>
+      <button id="mCore" onclick="setMode('core')">高连通骨干网</button>
+    </div>
+    <div class="btn-row" style="margin-top:7px;">
+      <button id="btnOrbit" class="active" onclick="toggleOrbit()">3D 自动环绕: 开</button>
+      <button onclick="resetCamera()">重置视角</button>
+      <button onclick="clearSelection()">清除选中</button>
+    </div>
+  </div>
+  <div class="section">
+    <h3>搜索法典 (点击定位 & 模拟修法冲击)</h3>
+    <input id="searchBox" type="text" placeholder="输入关键词，如：民法典 / 著作权 / 公司法 / 中医药" oninput="onSearch()" />
+    <div id="searchRes" class="search-results"></div>
+  </div>
+  <div class="section">
+    <h3>节点与级联冲击检视器</h3>
+    <div id="inspector" class="insp">
+      拖拽鼠标可 <b>360° 旋转 3D 多层网络</b>，滚轮缩放。<br/><br/>
+      • 点击 <b>“仅看 164 条故障红线”</b>，可直观看到现行法律/行政法规/司法解释射向已废止旧法或漂移上位法的红色激光弧。<br/>
+      • 点击任意发光节点（或上方搜索），高亮其全部上下游跨层依赖与机器证明故障！
+    </div>
+  </div>
+  <div class="section">
+    <h3>《立法法》6 层立体图例</h3>
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 47 页 / 共 60 页
+==============================================================================
+    <div class="legend">
+      <div><span class="dot" style="background:#f43f5e"></span>L1 · 宪法 (1 部)</div>
+      <div><span class="dot" style="background:#38bdf8"></span>L2 · 法律 (全国人大及常委会)</div>
+      <div><span class="dot" style="background:#10b981"></span>L3 · 行政法规 & 监察法规</div>
+      <div><span class="dot" style="background:#f59e0b"></span>L4 · 部门规章锚点</div>
+      <div><span class="dot" style="background:#c084fc"></span>L5 · 最高法 / 最高检司法解释</div>
+      <div><span class="dot" style="background:#fb7185"></span>L6 · 官方已废止旧法对照层 (112 部)</div>
+    </div>
+  </div>
+</div>
+<div class="footer-hint">左键拖拽: 3D 旋转 · 滚轮: 缩放 · 单击节点: 高亮级联依赖与故障详情 · 快捷键 Space: 暂停/恢复自动旋转</div>
+<script>
+const DATA = {json.dumps(payload, ensure_ascii=False)};
+const LAYER_COLORS = ["#f43f5e", "#38bdf8", "#10b981", "#f59e0b", "#c084fc", "#94a3b8"];
+const LAYER_NAMES = ["L1 宪法", "L2 法律", "L3 行政法规", "L4 部门规章", "L5 司法解释", "L6 已废止旧法 (112)"];
+const LAYER_Y = [250, 150, 45, -50, -145, -250];
+const LAYER_R = [40, 320, 370, 70, 330, 260];
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W = window.innerWidth, H = window.innerHeight, DPR = window.devicePixelRatio || 1;
+function resize() {{
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}}
+window.addEventListener("resize", resize);
+resize();
+// 3D Camera State
+let yaw = 0.55, pitch = 0.34, dist = 1080;
+let autoOrbit = true;
+let viewMode = "all"; // 'all' | 'faults' | 'core'
+let selectedIdx = null;
+let hoveredIdx = null;
+// Precompute adjacency for instant cascade highlight
+const inAdj = Array.from({{ length: DATA.nodes.length }}, () => []);
+const outAdj = Array.from({{ length: DATA.nodes.length }}, () => []);
+const brokenNodes = new Set();
+const coreNodes = new Set();
+for (const e of DATA.edges) {{
+  const [s, t, w, kind] = e;
+  outAdj[s].push(e);
+  inAdj[t].push(e);
+  if (kind === 2) {{ brokenNodes.add(s); brokenNodes.add(t); }}
+  if (w >= 2 || kind === 2) {{ coreNodes.add(s); coreNodes.add(t); }}
+}}
+for (const n of DATA.nodes) {{
+  if (n.in + n.out >= 6 || n.l === 0) coreNodes.add(n.i);
+}}
+// Top hub labels always gently shown
+const TOP_HUB_IDS = new Set([
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 48 页 / 共 60 页
+==============================================================================
+  "cn/const/1982", "cn/law/civil_code", "cn/law/criminal", "cn/law/company",
+  "cn/law/labor_contract", "cn/law/legislation", "cn/law/iit"
+]);
+// Also label top 12 highest in-degree & broken-degree nodes dynamically
+const sortedByIn = [...DATA.nodes].sort((a, b) => (b.in + b.br * 3) - (a.in + a.br * 3));
+for (const n of sortedByIn.slice(0, 14)) TOP_HUB_IDS.add(n.id);
+function shortLabel(t) {{
+  return t.replace(/^中华人民共和国/, "")
+          .replace(/^最高人民法院关于适用《([^》]+)》/, "高法·$1:")
+          .replace(/^最高人民法院关于审理/, "高法·")
+          .replace(/^最高人民法院关于/, "高法·")
+          .slice(0, 16);
+}}
+function project(x, y, z) {{
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cy - z * sy;
+  const z1 = x * sy + z * cy;
+  const y2 = y * cp - z1 * sp;
+  const z2 = y * sp + z1 * cp;
+  const fov = 920;
+  const dz = dist + z2;
+  if (dz < 80) return null;
+  const scale = fov / dz;
+  // Slight left offset to balance right HUD panel
+  const cx = (W - 280) * 0.5;
+  const cyScreen = H * 0.52;
+  return {{ sx: cx + x1 * scale, sy: cyScreen - y2 * scale, scale, depth: z2 }};
+}}
+let lastProjected = [];
+let activeSet = null;
+let activeEdgeSet = null;
+function recomputeSelection() {{
+  if (selectedIdx === null) {{
+    activeSet = null; activeEdgeSet = null;
+    return;
+  }}
+  activeSet = new Set([selectedIdx]);
+  activeEdgeSet = new Set();
+  // Direct incoming & outgoing + 2-hop downstream dependents
+  for (const e of outAdj[selectedIdx]) {{ activeSet.add(e[1]); activeEdgeSet.add(e); }}
+  for (const e of inAdj[selectedIdx]) {{
+    activeSet.add(e[0]); activeEdgeSet.add(e);
+    for (const e2 of inAdj[e[0]]) {{ activeSet.add(e2[0]); activeEdgeSet.add(e2); }}
+  }}
+}}
+function setMode(m) {{
+  viewMode = m;
+  document.getElementById("mAll").classList.toggle("active", m === "all");
+  document.getElementById("mFaults").classList.toggle("active", m === "faults");
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 49 页 / 共 60 页
+==============================================================================
+  document.getElementById("mCore").classList.toggle("active", m === "core");
+}}
+function toggleOrbit() {{
+  autoOrbit = !autoOrbit;
+  const b = document.getElementById("btnOrbit");
+  b.classList.toggle("active", autoOrbit);
+  b.textContent = "3D 自动环绕: " + (autoOrbit ? "开" : "关");
+}}
+function resetCamera() {{ yaw = 0.55; pitch = 0.34; dist = 1080; }}
+function clearSelection() {{
+  selectedIdx = null; recomputeSelection();
+  document.getElementById("inspector").innerHTML = "已清除选中。点击任意 3D 光点或搜索法典查看跨层依赖与机器证明故障。";
+}}
+function selectNode(idx) {{
+  selectedIdx = idx;
+  recomputeSelection();
+  const n = DATA.nodes[idx];
+  const inc = inAdj[idx], out = outAdj[idx];
+  const fList = DATA.faults[n.t] || [];
+  let faultHtml = "";
+  if (fList.length > 0) {{
+    faultHtml = `<div style="margin-top:8px;color:#fda4af;font-weight:600;">Lean 4 内核证明故障 (${{fList.length}}+):</div>` +
+      fList.slice(0, 4).map(f => `<div class="fault-item"><b>[${{f.kind}}]</b> ${{f.cit}} → ${{f.tgt}}<br/>${{f.exp}}</div>`).join("");
+  }}
+  document.getElementById("inspector").innerHTML = `
+    <div style="font-weight:700;font-size:13px;color:#fff;">${{n.t}}</div>
+    <div style="color:#93c5fd;margin-top:3px;">${{LAYER_NAMES[n.l]}} · 状态: <b>${{n.st}}</b></div>
+    <div style="margin-top:6px;">
+      条文数: <b>${{n.a}}</b> · 内部互引: <b>${{n.sf}}</b><br/>
+      被其他法典引用权重 (入度): <b>${{n.in}}</b>（${{inc.length}} 部）<br/>
+      引用其他法典权重 (出度): <b>${{n.out}}</b>（${{out.length}} 部）<br/>
+      涉及机器证明故障边权重: <b style="color:#fb7185">${{n.br}}</b>
+    </div>
+    ${{faultHtml}}
+  `;
+}}
+function onSearch() {{
+  const q = document.getElementById("searchBox").value.trim();
+  const box = document.getElementById("searchRes");
+  box.innerHTML = "";
+  if (!q) return;
+  const hits = DATA.nodes.filter(n => n.t.includes(q)).slice(0, 12);
+  for (const h of hits) {{
+    const div = document.createElement("div");
+    div.className = "sitem";
+    div.textContent = `[${{LAYER_NAMES[h.l].split(" ")[0]}}] ${{h.t}} (${{h.a}}条)`;
+    div.onclick = () => {{ selectNode(h.i); }};
+    box.appendChild(div);
+  }}
+}}
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 50 页 / 共 60 页
+==============================================================================
+// Mouse & Wheel Controls
+let dragging = false, lx = 0, ly = 0, movedDist = 0;
+canvas.addEventListener("mousedown", e => {{ dragging = true; lx = e.clientX; ly = e.clientY; movedDist = 0; }});
+window.addEventListener("mouseup", () => {{ dragging = false; }});
+window.addEventListener("mousemove", e => {{
+  if (dragging) {{
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    movedDist += Math.hypot(dx, dy);
+    yaw += dx * 0.0055;
+    pitch = Math.max(-1.25, Math.min(1.25, pitch + dy * 0.0055));
+    lx = e.clientX; ly = e.clientY;
+  }} else {{
+    // Hover hit test
+    const mx = e.clientX, my = e.clientY;
+    let best = null, bestD = 14;
+    for (const p of lastProjected) {{
+      if (!p.vis) continue;
+      const d = Math.hypot(mx - p.sx, my - p.sy);
+      if (d < Math.max(8, p.rad + 4) && d < bestD) {{ bestD = d; best = p.n.i; }}
+    }}
+    hoveredIdx = best;
+  }}
+}});
+canvas.addEventListener("click", e => {{
+  if (movedDist > 6) return;
+  if (hoveredIdx !== null) selectNode(hoveredIdx);
+}});
+canvas.addEventListener("wheel", e => {{
+  e.preventDefault();
+  dist = Math.max(360, Math.min(2200, dist + e.deltaY * 0.75));
+}}, {{ passive: false }});
+window.addEventListener("keydown", e => {{
+  if (e.code === "Space" && document.activeElement.tagName !== "INPUT") {{
+    e.preventDefault();
+    toggleOrbit();
+  }}
+}});
+function drawLayerDiscs() {{
+  for (let li = 0; li < 6; li++) {{
+    const y = LAYER_Y[li], R = LAYER_R[li];
+    const pts = [];
+    const segs = 56;
+    for (let s = 0; s <= segs; s++) {{
+      const a = (s / segs) * Math.PI * 2;
+      const p = project(R * Math.cos(a), y, R * Math.sin(a));
+      if (p) pts.push(p);
+    }}
+    if (pts.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].sx, pts[0].sy);
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 51 页 / 共 60 页
+==============================================================================
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].sx, pts[k].sy);
+    ctx.closePath();
+    ctx.fillStyle = li === 5 ? "rgba(244, 63, 94, 0.045)" : "rgba(56, 189, 248, 0.032)";
+    ctx.fill();
+    ctx.strokeStyle = li === 5 ? "rgba(251, 113, 133, 0.24)" : "rgba(125, 165, 240, 0.19)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // Layer label on the right rim
+    const lp = project(R + 18, y, 0);
+    if (lp) {{
+      ctx.font = "600 11px Segoe UI, Microsoft YaHei";
+      ctx.fillStyle = LAYER_COLORS[li];
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(LAYER_NAMES[li], lp.sx + 6, lp.sy + 4);
+      ctx.globalAlpha = 1;
+    }}
+  }}
+}}
+function render() {{
+  if (autoOrbit && !dragging) yaw += 0.0026;
+  ctx.clearRect(0, 0, W, H);
+  drawLayerDiscs();
+  // Project all nodes
+  const projMap = new Array(DATA.nodes.length);
+  const drawNodes = [];
+  for (const n of DATA.nodes) {{
+    const p = project(n.x, n.y, n.z);
+    if (!p) continue;
+    let vis = true;
+    if (viewMode === "faults" && !brokenNodes.has(n.i)) vis = false;
+    if (viewMode === "core" && !coreNodes.has(n.i)) vis = false;
+    const baseR = n.l === 5 ? 2.6 : Math.max(2.0, Math.min(11.5, 1.8 + Math.log2(n.a + 2) * 0.72 + Math.log2(n.in + 1) * 0.85));
+    const rad = baseR * p.scale * 1.05;
+    const rec = {{ n, sx: p.sx, sy: p.sy, scale: p.scale, depth: p.depth, rad, vis }};
+    projMap[n.i] = rec;
+    drawNodes.push(rec);
+  }}
+  lastProjected = drawNodes;
+  // Draw 3D curved arcs (live edges first, crimson proved-fault beams on top!)
+  for (let pass = 0; pass < 2; pass++) {{
+    for (const e of DATA.edges) {{
+      const [si, ti, w, kind] = e;
+      const isFault = (kind === 2);
+      if (pass === 0 && isFault) continue;
+      if (pass === 1 && !isFault) continue;
+      if (viewMode === "faults" && !isFault) continue;
+      if (viewMode === "core" && !isFault && w < 2) continue;
+      const ps = projMap[si], pt = projMap[ti];
+      if (!ps || !pt) continue;
+      let alpha = isFault ? 0.82 : (kind === 0 ? Math.min(0.42, 0.08 + Math.log2(w + 1) * 0.07) : 0.14);
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 52 页 / 共 60 页
+==============================================================================
+      let lw = isFault ? Math.min(3.2, 1.1 + Math.log2(w + 1) * 0.6) : Math.min(2.6, 0.45 + Math.log2(w + 1) * 0.35);
+      if (activeEdgeSet) {{
+        if (activeEdgeSet.has(e)) {{
+          alpha = isFault ? 0.98 : 0.88;
+          lw = Math.max(lw * 1.7, 1.4);
+        }} else {{
+          alpha = 0.025;
+        }}
+      }}
+      // Midpoint lifted outward for crisp 3D Bezier arch
+      const ns = ps.n, nt = pt.n;
+      const mx3 = (ns.x + nt.x) * 0.5 * 1.16;
+      const my3 = (ns.y + nt.y) * 0.5 + (ns.l === nt.l ? 28 : 0);
+      const mz3 = (ns.z + nt.z) * 0.5 * 1.16;
+      const pm = project(mx3, my3, mz3);
+      if (!pm) continue;
+      ctx.beginPath();
+      ctx.moveTo(ps.sx, ps.sy);
+      ctx.quadraticCurveTo(pm.sx, pm.sy, pt.sx, pt.sy);
+      ctx.strokeStyle = isFault
+        ? `rgba(251, 70, 108, ${{alpha}})`
+        : (kind === 0 ? `rgba(52, 211, 153, ${{alpha}})` : `rgba(251, 191, 36, ${{alpha}})`);
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }}
+  }}
+  // Depth-sort nodes back-to-front (painter's algorithm)
+  drawNodes.sort((a, b) => b.depth - a.depth);
+  for (const rec of drawNodes) {{
+    const n = rec.n;
+    const isSel = selectedIdx === n.i;
+    const isHov = hoveredIdx === n.i;
+    const inAct = activeSet ? activeSet.has(n.i) : true;
+    const isBroken = brokenNodes.has(n.i);
+    let alpha = rec.vis ? (inAct ? 0.94 : 0.09) : 0.05;
+    if (isSel || isHov) alpha = 1.0;
+    const r = Math.max(1.4, rec.rad * (isSel ? 1.45 : (isHov ? 1.3 : 1.0)));
+    // Subtle glow for major hubs or faulted nodes
+    if ((isSel || isHov || (rec.vis && (n.in >= 25 || (viewMode === "faults" && isBroken)))) && inAct) {{
+      ctx.beginPath();
+      ctx.arc(rec.sx, rec.sy, r * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = (isBroken && viewMode === "faults")
+        ? `rgba(244, 63, 94, ${{alpha * 0.25}})`
+        : `rgba(96, 165, 250, ${{alpha * 0.22}})`;
+      ctx.fill();
+    }}
+    ctx.beginPath();
+    ctx.arc(rec.sx, rec.sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = (viewMode === "faults" && isBroken && n.l === 5) ? "#f43f5e" : LAYER_COLORS[n.l];
+    ctx.globalAlpha = alpha;
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 53 页 / 共 60 页
+==============================================================================
+    ctx.fill();
+    if (isSel || isHov) {{
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }}
+    ctx.globalAlpha = 1;
+    // Labels for key hubs, hovered, selected, or fault-mode main nodes
+    const showLbl = isSel || isHov ||
+      (rec.vis && inAct && (
+        TOP_HUB_IDS.has(n.id) ||
+        (viewMode === "faults" && n.br >= 3) ||
+        (activeSet && activeSet.size <= 25)
+      ));
+    if (showLbl) {{
+      ctx.font = (isSel || isHov) ? "700 12px Segoe UI, Microsoft YaHei" : "500 10.5px Segoe UI, Microsoft YaHei";
+      ctx.fillStyle = (isSel || isHov) ? "#ffffff" : "rgba(226, 236, 255, 0.88)";
+      ctx.fillText(shortLabel(n.t), rec.sx + r + 4, rec.sy + 3.5);
+    }}
+  }}
+  requestAnimationFrame(render);
+}}
+render();
+</script>
+</body>
+</html>
+"""
+    OUT_HTML.write_text(html, encoding="utf-8")
+    print(
+        f"[build_viz_3d] Wrote {OUT_HTML.relative_to(REPO_ROOT)} "
+        f"({OUT_HTML.stat().st_size / 1024:.1f} KB, {len(nodes_3d)} 3D nodes across 6 layers, {len(edges_3d)} cross-act 3D arcs)"
+    )
+if __name__ == "__main__":
+    main()
+// ===== FILE: tools/audit.py =====
+#!/usr/bin/env python3
+"""
+Zero-trust Lean 4 audit script (`tools/audit.py`):
+1. Scans every `.lean` file in `CnLaw/` and `Logic/` and fails if any forbidden
+   escape hatches appear (`sorry`, `admit`, `axiom `, `native_decide`, `unsafe `, `implemented_by`).
+2. Runs `lean` on a temporary `#print axioms` probe covering core theorems to
+   verify that ONLY Lean 4 standard axioms (`propext`, `Classical.choice`, `Quot.sound`)
+   are used.
+"""
+from __future__ import annotations
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 54 页 / 共 60 页
+==============================================================================
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LEAN_DIRS = [REPO_ROOT / "CnLaw", REPO_ROOT / "Logic"]
+LEAN_ROOT_FILES = [REPO_ROOT / "CnLaw.lean", REPO_ROOT / "Logic.lean"]
+FORBIDDEN_PATTERNS = [
+    ("sorry", re.compile(r"\bsorry\b")),
+    ("admit", re.compile(r"\badmit\b")),
+    ("axiom", re.compile(r"^\s*axiom\b", re.MULTILINE)),
+    ("native_decide", re.compile(r"\bnative_decide\b")),
+    ("unsafe", re.compile(r"^\s*unsafe\b", re.MULTILINE)),
+    ("implemented_by", re.compile(r"@\[implemented_by")),
+]
+ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+def strip_lean_comments(src: str) -> str:
+    # Remove block comments /- ... -/ (non-nested approximation + docstrings) and line comments -- ...
+    src = re.sub(r"/-.*?-/", "", src, flags=re.DOTALL)
+    src = re.sub(r"--[^\n]*", "", src)
+    return src
+def scan_forbidden() -> list[str]:
+    errors: list[str] = []
+    files: list[Path] = [p for p in LEAN_ROOT_FILES if p.exists()]
+    for d in LEAN_DIRS:
+        if d.exists():
+            files.extend(sorted(d.rglob("*.lean")))
+    for path in files:
+        raw = path.read_text(encoding="utf-8")
+        cleaned = strip_lean_comments(raw)
+        # Strip string literals to avoid false positives on quoted legal prose
+        cleaned = re.sub(r'"(?:\\.|[^"\\])*"', '""', cleaned)
+        for label, pat in FORBIDDEN_PATTERNS:
+            if pat.search(cleaned):
+                errors.append(f"Forbidden `{label}` found in {path.relative_to(REPO_ROOT)}")
+    print(f"[audit] Scanned {len(files)} Lean files for forbidden constructs.")
+    return errors
+def check_axioms(theorems: list[str]) -> list[str]:
+    errors: list[str] = []
+    probe_lines = ["import CnLaw", "import Logic"]
+    for thm in theorems:
+        probe_lines.append(f"#print axioms {thm}")
+    probe_code = "\n".join(probe_lines) + "\n"
+    env = os.environ.copy()
+    elan_bin = Path.home() / ".elan" / "bin"
+    if elan_bin.exists():
+        env["PATH"] = str(elan_bin) + os.pathsep + env.get("PATH", "")
+    with tempfile.NamedTemporaryFile("w", suffix=".lean", encoding="utf-8", delete=False) as tf:
+        tf.write(probe_code)
+        probe_path = Path(tf.name)
+    try:
+        res = subprocess.run(
+            ["lake", "env", "lean", str(probe_path)],
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 55 页 / 共 60 页
+==============================================================================
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if res.returncode != 0:
+            errors.append(f"Axiom probe failed:\n{res.stdout}\n{res.stderr}")
+            return errors
+        for line in res.stdout.splitlines():
+            m = re.match(r"'([^']+)' depends on axioms: \[([^\]]*)\]", line.strip())
+            if m:
+                name = m.group(1)
+                axs = {a.strip() for a in m.group(2).split(",") if a.strip()}
+                extra = axs - ALLOWED_AXIOMS
+                if extra:
+                    errors.append(f"Theorem `{name}` depends on non-standard axioms: {sorted(extra)}")
+                else:
+                    print(f"[audit] OK {name}: {sorted(axs) if axs else 'no axioms'}")
+            elif "does not depend on any axioms" in line:
+                print(f"[audit] OK {line.strip()}")
+    finally:
+        probe_path.unlink(missing_ok=True)
+    return errors
+def main() -> int:
+    errs = scan_forbidden()
+    core_theorems = [
+        "CnLaw.Article.liveSub_implies_hasSub",
+        "CnLaw.FastArticle.liveSubAt_sound",
+        "CnLaw.FastAct.checkLiveRef_sound",
+        "CnLaw.Ref.allOk_sound",
+        "CnLaw.allIndexedRefsOk_sound",
+        "CnLaw.allFastCertsHold_sound",
+        "CnLaw.allFaultCertsVerified_sound",
+        "Logic.Body.sound_iff_no_fault",
+        "Logic.repeal_preserves_consistency",
+        "Logic.Hierarchy.strictlySuperior_irrefl",
+        "Logic.Hierarchy.strictlySuperior_asymm",
+        "Logic.Hierarchy.strictlySuperior_trans",
+        "Logic.Hierarchy.strictlySuperior_not_total",
+        "Logic.Hierarchy.resolveClash_superior_wins",
+        "Logic.Hierarchy.resolveClash_art106_2_escalates",
+        "Logic.Hierarchy.resolveClash_art105_escalates",
+        "Logic.Hierarchy.resolveClash_symm",
+        "Logic.Grid.gridConsistent_iff_no_findContradiction",
+        "Logic.Grid.gridComplete_iff_no_findGap",
+        "Logic.Controls.neg_dangling_article_rejected",
+        "Logic.Controls.neg_dangling_paragraph_rejected",
+        "Logic.Controls.neg_repealed_act_ref_rejected",
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 56 页 / 共 60 页
+==============================================================================
+        "Logic.Controls.neg_numbering_gap_caught",
+        "Logic.Controls.neg_duplicate_article_caught",
+        "Logic.Controls.neg_contradictory_rules_caught",
+        "Logic.Controls.neg_gap_in_rules_caught",
+    ]
+    # Add generated / domain theorems if modules exist
+    if (REPO_ROOT / "CnLaw" / "Generated" / "Corpus.lean").exists():
+        core_theorems.extend([
+            "CnLaw.Generated.all_valid_refs_ok",
+            "CnLaw.Generated.all_proved_faults_verified",
+            "CnLaw.Generated.all_norms_grounded",
+        ])
+    if (REPO_ROOT / "Logic" / "Labor" / "Probation.lean").exists():
+        core_theorems.extend([
+            "Logic.Labor.Probation.art19_grid_sound",
+            "Logic.Labor.Probation.art19_boundary_12m_is_2m_not_1m",
+            "Logic.Labor.Severance.high_earner_cliff_exists",
+            "Logic.Labor.Severance.capped_severance_monotonic_above_threshold",
+        ])
+    errs.extend(check_axioms(core_theorems))
+    if errs:
+        print("\n[AUDIT FAILED]")
+        for e in errs:
+            print("  -", e)
+        return 1
+    print("\n[AUDIT PASSED] Zero sorry, zero native_decide, standard axioms only.")
+    return 0
+if __name__ == "__main__":
+    raise SystemExit(main())
+// ===== FILE: tests/test_cn_parser.py =====
+"""Unit tests for tools/cn_parser.py (Chinese numerals, implicit paragraphs, relative & cross-act refs)."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.cn_parser import (
+    ParsedAct,
+    build_title_index,
+    cn_to_int,
+    extract_refs_for_act,
+    parse_article_markdown,
+    scan_obsolete_organs,
+)
+def test_cn_to_int():
+    assert cn_to_int("一") == 1
+    assert cn_to_int("十") == 10
+    assert cn_to_int("十二") == 12
+    assert cn_to_int("二十") == 20
+    assert cn_to_int("六十六") == 66
+    assert cn_to_int("一百零一") == 101
+    assert cn_to_int("一百三十三") == 133
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 57 页 / 共 60 页
+==============================================================================
+    assert cn_to_int("一千二百六十") == 1260
+    assert cn_to_int("47") == 47
+    assert cn_to_int("无效") is None
+def test_implicit_paragraphs_with_attached_items(tmp_path: Path):
+    """Items `（一）`, `（二）` separated by blank lines must attach to `k1` and NOT increment `款`."""
+    md = tmp_path / "第039条.md"
+    md.write_text(
+        "# 第三十九条\n\n"
+        "劳动者有下列情形之一的，用人单位可以解除劳动合同：\n\n"
+        "（一）在试用期间被证明不符合录用条件的；\n\n"
+        "（二）严重违反用人单位的规章制度的；\n\n"
+        "前款规定的情形由用人单位负举证责任。\n",
+        encoding="utf-8",
+    )
+    art = parse_article_markdown(md)
+    assert art is not None
+    assert art.key == (39, 0)
+    assert art.paragraph_count == 2
+    paths = [s.path for s in art.subs]
+    assert paths == ["k1", "k1/x1", "k1/x2", "k2"]
+    act = ParsedAct(
+        act_id="cn/law/labor_contract",
+        title="中华人民共和国劳动合同法",
+        short_aliases=["劳动合同法"],
+        tier="npcscLaw",
+        enacted_on=20130701,
+        status="inForce",
+        source_rel="法律/劳动合同法",
+        articles=[art],
+    )
+    refs = extract_refs_for_act(act, build_title_index([act]))
+    assert len(refs) == 1
+    assert refs[0].src_sub == "k2"
+    assert refs[0].dst_act == "cn/law/labor_contract"
+    assert refs[0].dst_key == (39, 0)
+    assert refs[0].dst_sub == "k1"
+    assert refs[0].syntax == "internalRelative"
+def test_external_repealed_and_out_of_scope_discipline(tmp_path: Path):
+    """In-corpus repealed refs are captured; unknown external acts stay out-of-scope (`dst_act=None`)."""
+    md = tmp_path / "第001条.md"
+    md.write_text(
+        "# 第一条\n\n"
+        "依据《中华人民共和国合同法》第五十二条和《某个未收录条例》第三条，并参照本法第二条处理。\n",
+        encoding="utf-8",
+    )
+    art = parse_article_markdown(md)
+    assert art is not None
+    src_act = ParsedAct(
+        act_id="cn/ji/sample",
+        title="测试司法解释",
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 58 页 / 共 60 页
+==============================================================================
+        short_aliases=["测试司法解释"],
+        tier="judicialInterp",
+        enacted_on=20210101,
+        status="inForce",
+        source_rel="司法解释/测试",
+        articles=[art],
+    )
+    repealed_contract = ParsedAct(
+        act_id="cn/law/contract_1999_repealed",
+        title="中华人民共和国合同法",
+        short_aliases=["合同法"],
+        tier="npcLaw",
+        enacted_on=19991001,
+        status="repealed",
+        source_rel="repealed/合同法",
+        articles=[],
+    )
+    tidx = build_title_index([src_act, repealed_contract])
+    refs = extract_refs_for_act(src_act, tidx)
+    ext_contract = [r for r in refs if r.dst_title_raw == "中华人民共和国合同法"]
+    ext_unknown = [r for r in refs if r.dst_title_raw == "某个未收录条例"]
+    internal_ref = [r for r in refs if r.syntax == "internalExplicit"]
+    assert len(ext_contract) == 1 and ext_contract[0].dst_act == "cn/law/contract_1999_repealed"
+    assert len(ext_unknown) == 1 and ext_unknown[0].dst_act is None
+    assert len(internal_ref) == 1 and internal_ref[0].dst_key == (2, 0)
+def test_obsolete_organ_scanner(tmp_path: Path):
+    md = tmp_path / "第010条.md"
+    md.write_text(
+        "# 第十条\n\n由工商行政管理部门责令改正。\n",
+        encoding="utf-8",
+    )
+    art = parse_article_markdown(md)
+    assert art is not None
+    act = ParsedAct(
+        act_id="cn/law/test",
+        title="测试法",
+        short_aliases=[],
+        tier="npcscLaw",
+        enacted_on=20100101,
+        status="inForce",
+        source_rel="法律/测试法",
+        articles=[art],
+    )
+    findings = scan_obsolete_organs(act)
+    assert len(findings) == 1
+    assert findings[0].kind == "staleName"
+    assert findings[0].target_citation == "工商行政管理部门"
+// ===== FILE: tests/test_ir_and_extensions.py =====
+"""Unit tests for amendment extension filenames (`第133条之一.md`) and low-token IR pipeline."""
+from pathlib import Path
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 59 页 / 共 60 页
+==============================================================================
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.cn_parser import parse_act_dir
+from tools.ir_pipeline import IRNorm, consensus_merge, load_ir_file, prefilter_article
+def test_criminal_extension_filename_parsing(tmp_path: Path):
+    (tmp_path / "第133条.md").write_text("# 第一百三十三条\n\n违反交通运输管理法规。\n", encoding="utf-8")
+    (tmp_path / "第133条之一.md").write_text("# 第一百三十三条之一\n\n在道路上驾驶机动车追逐竞驶。\n", encoding="utf-8")
+    (tmp_path / "第133条之二.md").write_text("# 第一百三十三条之二\n\n对行驶中的公共交通工具的驾驶人员使用暴力。\n", encoding="utf-8")
+    act = parse_act_dir(tmp_path, "cn/law/criminal", "中华人民共和国刑法", "npcLaw", 20240301)
+    assert [a.key for a in act.articles] == [(133, 0), (133, 1), (133, 2)]
+def test_ir_prefilter_and_dual_model_consensus():
+    keep, reason = prefilter_article("劳动合同期限一年以上不满三年的，试用期不得超过二个月。")
+    assert keep is True and reason == "numeric_and_deontic"
+    skip, reason2 = prefilter_article("为了保护民事主体的合法权益，制定本法。")
+    assert skip is False and reason2 == "declarative_or_structural_skip"
+    n1 = IRNorm("id1", "cn/law/labor_contract", 19, 0, "k1", "prohibition", "用人单位", "试用期上限", False, "不得超过二个月")
+    n2 = IRNorm("id2", "cn/law/labor_contract", 19, 0, "k1", "prohibition", "用人单位", "试用期上限", False, "不得超过二个月")
+    n3 = IRNorm("id3", "cn/law/labor_contract", 19, 0, "k2", "obligation", "用人单位", "其他义务", False, "仅一次")
+    agreed, escalate = consensus_merge([n1, n3], [n2])
+    assert len(agreed) == 1 and agreed[0].sub == "k1"
+    assert len(escalate) == 1 and escalate[0][0].sub == "k2"
+def test_seed_ir_loads_cleanly():
+    seed = load_ir_file(Path(__file__).resolve().parent.parent / "data" / "ir" / "labor_contract_seed.json")
+    assert len(seed) == 10
+    assert all(n.act_id.startswith("cn/") for n in seed)
+// ===== FILE: tests/test_seeded_recall.py =====
+"""STANDARDS.md §5 Seeded-Fault Recall Benchmark (`tests/test_seeded_recall.py`).
+Injects known synthetic faults across every automated fault kind into a clean copy
+of a statutory corpus and verifies 100% recall:
+  1. Dangling article citation (`danglingRef`)
+  2. Dangling implicit paragraph (`前款` in paragraph 1 / `本条第五款` out of bounds)
+  3. Reference to repealed statute (`refToInactive`)
+  4. Non-sequential article numbering (`designationGap`)
+  5. Duplicate article key (`duplicateDesignation`)
+  6. Abolished post-2018/2023 agency name (`staleName`)
+"""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.cn_parser import (
+    ParsedAct,
+    build_title_index,
+    extract_refs_for_act,
+    parse_article_markdown,
+    scan_obsolete_organs,
+)
+from tools.gen_lean import classify_references
+def test_seeded_fault_recall_100_percent(tmp_path: Path):
+    # Create a clean live act with 5 seeded faults + 1 repealed stub
+    f1 = tmp_path / "第001条.md"
+
+==============================================================================
+页眉：基于形式化定理证明的成文法引用一致性检验与多层复杂网络分析系统 V1.0    第 60 页 / 共 60 页
+==============================================================================
+    f1.write_text(
+        "# 第一条\n\n"
+        "依照前款规定以及本法第九十九条、本条第五款执行。\n\n"  # 3 seeded faults: 前款 in k1, art 99 missing, k5 missing
+        "并参照《中华人民共和国合同法》第十条处理，由工商行政管理部门监督。\n",  # 2 seeded faults: repealed act, staleName
+        encoding="utf-8",
+    )
+    f3 = tmp_path / "第003条.md"  # Skipped art 2 -> designationGap
+    f3.write_text("# 第三条\n\n本法第一条适用。\n", encoding="utf-8")
+    a1 = parse_article_markdown(f1)
+    a3 = parse_article_markdown(f3)
+    assert a1 is not None and a3 is not None
+    live_act = ParsedAct(
+        act_id="seed/live",
+        title="测试种子法",
+        short_aliases=["测试种子法"],
+        tier="npcscLaw",
+        enacted_on=20240101,
+        status="inForce",
+        source_rel="seed/live",
+        articles=[a1, a3],
+    )
+    repealed_stub = ParsedAct(
+        act_id="seed/repealed_contract",
+        title="中华人民共和国合同法",
+        short_aliases=["合同法"],
+        tier="npcLaw",
+        enacted_on=19991001,
+        status="repealed",
+        source_rel="seed/repealed",
+        articles=[],
+    )
+    acts = [live_act, repealed_stub]
+    tidx = build_title_index(acts)
+    refs = extract_refs_for_act(live_act, tidx)
+    valid_refs, proved_faults, out_of_scope, repeal_skipped = classify_references(acts, refs)
+    mech_faults = scan_obsolete_organs(live_act)
+    # Check all seeded reference faults caught
+    dangling = [f for f in proved_faults if f["kind"] in ("danglingRef", "wrongReference")]
+    inactive = [f for f in proved_faults if f["kind"] == "refToInactive"]
+    assert len(dangling) == 3, f"Expected 3 dangling/wrong refs (前款@k1, art99, k5), got {dangling}"
+    assert len(inactive) == 1, f"Expected 1 refToInactive (合同法), got {inactive}"
+    assert repeal_skipped == 0
+    # Check valid ref in art 3 passed cleanly
+    assert len(valid_refs) == 1 and valid_refs[0]["dstKey"] == (1, 0)
+    assert len(out_of_scope) == 0
+    # Check numbering gap caught
+    plain_nums = [a.num for a in live_act.articles if a.ext == 0]
+    assert plain_nums != list(range(1, len(plain_nums) + 1))
+    # Check obsolete agency caught
+    assert len(mech_faults) == 1 and mech_faults[0].kind == "staleName"

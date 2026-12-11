@@ -1,0 +1,626 @@
+{
+  "global": {
+    "nodes_total": 1327,
+    "nodes_in_force": 1215,
+    "nodes_connected_in_force": 869,
+    "cross_act_directed_edges": 1479,
+    "cross_act_citation_weight": 4379,
+    "internal_self_citation_weight": 7037,
+    "density": 0.000841,
+    "reciprocity": 0.0149,
+    "largest_wcc_size": 848,
+    "largest_wcc_pct": 63.9,
+    "largest_scc_size": 7,
+    "gini_in_degree": 0.8815,
+    "gini_in_strength": 0.935,
+    "powerlaw_in_degree_alpha": 1.939,
+    "powerlaw_in_degree_se": 0.066,
+    "powerlaw_in_degree_tail_n": 202,
+    "powerlaw_in_strength_alpha": 1.809,
+    "powerlaw_in_strength_se": 0.071,
+    "powerlaw_in_strength_tail_n": 129
+  },
+  "layer_stats": {
+    "L1_Const": {
+      "label": "L1: Constitution",
+      "nodes": 1,
+      "articles": 143,
+      "mean_in_deg": 8.0,
+      "mean_out_deg": 0.0,
+      "total_in_weight": 8,
+      "total_out_weight": 0
+    },
+    "L2_Law": {
+      "label": "L2: National Laws",
+      "nodes": 292,
+      "articles": 23231,
+      "mean_in_deg": 4.185,
+      "mean_out_deg": 1.295,
+      "total_in_weight": 4033,
+      "total_out_weight": 511
+    },
+    "L3_AdminReg": {
+      "label": "L3: Admin & Sup. Regs",
+      "nodes": 583,
+      "articles": 23471,
+      "mean_in_deg": 0.266,
+      "mean_out_deg": 1.201,
+      "total_in_weight": 201,
+      "total_out_weight": 1824
+    },
+    "L4_DeptRule": {
+      "label": "L4: Dept Rules",
+      "nodes": 1,
+      "articles": 29,
+      "mean_in_deg": 0.0,
+      "mean_out_deg": 2.0,
+      "total_in_weight": 0,
+      "total_out_weight": 12
+    },
+    "L5_JudInterp": {
+      "label": "L5: Judicial Interps",
+      "nodes": 338,
+      "articles": 8152,
+      "mean_in_deg": 0.098,
+      "mean_out_deg": 1.18,
+      "total_in_weight": 37,
+      "total_out_weight": 2032
+    },
+    "L6_Repealed": {
+      "label": "L6: Repealed Stubs",
+      "nodes": 112,
+      "articles": 0,
+      "mean_in_deg": 0.545,
+      "mean_out_deg": 0.0,
+      "total_in_weight": 100,
+      "total_out_weight": 0
+    }
+  },
+  "interlayer_matrix_weight": [
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      481,
+      2,
+      0,
+      0,
+      24
+    ],
+    [
+      4,
+      1584,
+      163,
+      0,
+      0,
+      73
+    ],
+    [
+      0,
+      11,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1957,
+      35,
+      0,
+      37,
+      3
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "interlayer_matrix_edges": [
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      351,
+      2,
+      0,
+      0,
+      21
+    ],
+    [
+      4,
+      530,
+      129,
+      0,
+      0,
+      37
+    ],
+    [
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      340,
+      23,
+      0,
+      33,
+      3
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "interlayer_matrix_broken": [
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      24
+    ],
+    [
+      0,
+      17,
+      0,
+      0,
+      0,
+      73
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      46,
+      0,
+      0,
+      0,
+      3
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "top_hubs": [
+    {
+      "id": "cn/npcLaw/法律_0166",
+      "title": "中华人民共和国民事诉讼法",
+      "en_title": "Civil Procedure Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 306,
+      "in_deg": 97,
+      "in_strength": 469,
+      "out_deg": 0,
+      "pagerank": 0.03556,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 19
+    },
+    {
+      "id": "cn/law/civil_code",
+      "title": "中华人民共和国民法典",
+      "en_title": "Civil Code (2020)",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 1260,
+      "in_deg": 64,
+      "in_strength": 462,
+      "out_deg": 0,
+      "pagerank": 0.01566,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0001",
+      "title": "中华人民共和国专利法",
+      "en_title": "Patent Law (2020)",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 82,
+      "in_deg": 13,
+      "in_strength": 189,
+      "out_deg": 3,
+      "pagerank": 0.00264,
+      "betweenness": 2e-05,
+      "downstream_proved_faults": 1
+    },
+    {
+      "id": "cn/npcLaw/法律_0257",
+      "title": "中华人民共和国行政诉讼法",
+      "en_title": "Admin. Litigation Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 103,
+      "in_deg": 33,
+      "in_strength": 156,
+      "out_deg": 1,
+      "pagerank": 0.00794,
+      "betweenness": 1e-05,
+      "downstream_proved_faults": 1
+    },
+    {
+      "id": "cn/npcLaw/法律_0064",
+      "title": "中华人民共和国刑事诉讼法",
+      "en_title": "Criminal Procedure Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 308,
+      "in_deg": 28,
+      "in_strength": 148,
+      "out_deg": 0,
+      "pagerank": 0.01813,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 1
+    },
+    {
+      "id": "cn/law/company",
+      "title": "中华人民共和国公司法",
+      "en_title": "Company Law (2023)",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 266,
+      "in_deg": 29,
+      "in_strength": 120,
+      "out_deg": 6,
+      "pagerank": 0.01451,
+      "betweenness": 0.00129,
+      "downstream_proved_faults": 6
+    },
+    {
+      "id": "cn/npcLaw/法律_0026",
+      "title": "中华人民共和国企业所得税法",
+      "en_title": "Enterprise Income Tax Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 60,
+      "in_deg": 1,
+      "in_strength": 111,
+      "out_deg": 1,
+      "pagerank": 0.00077,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0027",
+      "title": "中华人民共和国企业破产法",
+      "en_title": "Enterprise Bankruptcy Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 136,
+      "in_deg": 11,
+      "in_strength": 100,
+      "out_deg": 0,
+      "pagerank": 0.0035,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0099",
+      "title": "中华人民共和国国家赔偿法",
+      "en_title": "国家赔偿法",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 42,
+      "in_deg": 19,
+      "in_strength": 82,
+      "out_deg": 1,
+      "pagerank": 0.00802,
+      "betweenness": 2e-05,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0286",
+      "title": "中华人民共和国食品安全法",
+      "en_title": "食品安全法",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 154,
+      "in_deg": 15,
+      "in_strength": 73,
+      "out_deg": 3,
+      "pagerank": 0.00512,
+      "betweenness": 0.00026,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0091",
+      "title": "中华人民共和国商标法",
+      "en_title": "商标法",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 73,
+      "in_deg": 7,
+      "in_strength": 66,
+      "out_deg": 2,
+      "pagerank": 0.00133,
+      "betweenness": 4e-05,
+      "downstream_proved_faults": 2
+    },
+    {
+      "id": "cn/npcscLaw/法律_0176",
+      "title": "中华人民共和国治安管理处罚法",
+      "en_title": "Public Security Penalty Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 144,
+      "in_deg": 48,
+      "in_strength": 64,
+      "out_deg": 10,
+      "pagerank": 0.016,
+      "betweenness": 0.00259,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/law/labor_contract",
+      "title": "中华人民共和国劳动合同法",
+      "en_title": "Labor Contract Law",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 98,
+      "in_deg": 11,
+      "in_strength": 60,
+      "out_deg": 0,
+      "pagerank": 0.00412,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0226",
+      "title": "中华人民共和国票据法",
+      "en_title": "票据法",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 110,
+      "in_deg": 3,
+      "in_strength": 60,
+      "out_deg": 0,
+      "pagerank": 0.00118,
+      "betweenness": 0.0,
+      "downstream_proved_faults": 0
+    },
+    {
+      "id": "cn/npcscLaw/法律_0183",
+      "title": "中华人民共和国海事诉讼特别程序法",
+      "en_title": "海事诉讼特别程序法",
+      "layer": "L2_Law",
+      "status": "inForce",
+      "articles": 127,
+      "in_deg": 4,
+      "in_strength": 59,
+      "out_deg": 3,
+      "pagerank": 0.00123,
+      "betweenness": 3e-05,
+      "downstream_proved_faults": 0
+    }
+  ],
+  "robustness": {
+    "schneider_R_random": 0.3351,
+    "schneider_R_article_size": 0.1113,
+    "schneider_R_pagerank": 0.0591,
+    "schneider_R_in_degree": 0.0569,
+    "vulnerability_ratio_rand_over_indeg": 5.89
+  },
+  "cascade_curve": [
+    {
+      "top_k_laws": 1,
+      "direct_impacted_acts": 97,
+      "total_2hop_impacted_acts": 203,
+      "pct_of_connected_live_acts": 23.36,
+      "broken_citation_weight": 469,
+      "pct_of_live_cross_weight": 10.96
+    },
+    {
+      "top_k_laws": 2,
+      "direct_impacted_acts": 139,
+      "total_2hop_impacted_acts": 259,
+      "pct_of_connected_live_acts": 29.8,
+      "broken_citation_weight": 931,
+      "pct_of_live_cross_weight": 21.76
+    },
+    {
+      "top_k_laws": 3,
+      "direct_impacted_acts": 186,
+      "total_2hop_impacted_acts": 325,
+      "pct_of_connected_live_acts": 37.4,
+      "broken_citation_weight": 995,
+      "pct_of_live_cross_weight": 23.25
+    },
+    {
+      "top_k_laws": 5,
+      "direct_impacted_acts": 221,
+      "total_2hop_impacted_acts": 341,
+      "pct_of_connected_live_acts": 39.24,
+      "broken_citation_weight": 1269,
+      "pct_of_live_cross_weight": 29.66
+    },
+    {
+      "top_k_laws": 10,
+      "direct_impacted_acts": 303,
+      "total_2hop_impacted_acts": 446,
+      "pct_of_connected_live_acts": 51.32,
+      "broken_citation_weight": 1615,
+      "pct_of_live_cross_weight": 37.74
+    },
+    {
+      "top_k_laws": 15,
+      "direct_impacted_acts": 345,
+      "total_2hop_impacted_acts": 463,
+      "pct_of_connected_live_acts": 53.28,
+      "broken_citation_weight": 1773,
+      "pct_of_live_cross_weight": 41.43
+    },
+    {
+      "top_k_laws": 20,
+      "direct_impacted_acts": 377,
+      "total_2hop_impacted_acts": 485,
+      "pct_of_connected_live_acts": 55.81,
+      "broken_citation_weight": 2083,
+      "pct_of_live_cross_weight": 48.68
+    },
+    {
+      "top_k_laws": 30,
+      "direct_impacted_acts": 430,
+      "total_2hop_impacted_acts": 529,
+      "pct_of_connected_live_acts": 60.87,
+      "broken_citation_weight": 2421,
+      "pct_of_live_cross_weight": 56.58
+    },
+    {
+      "top_k_laws": 50,
+      "direct_impacted_acts": 494,
+      "total_2hop_impacted_acts": 557,
+      "pct_of_connected_live_acts": 64.1,
+      "broken_citation_weight": 2854,
+      "pct_of_live_cross_weight": 66.7
+    }
+  ],
+  "coordinated_amendment_schedule": {
+    "total_proved_ref_faults": 164,
+    "distinct_faulty_downstream_acts": 71,
+    "milestones": {
+      "acts_for_50pct": 16,
+      "acts_for_80pct": 39,
+      "acts_for_90pct": 55,
+      "acts_for_100pct": 71
+    },
+    "top_5_faulty_downstream_acts": [
+      [
+        "中国人民解放军实施《中华人民共和国执业医师法",
+        11
+      ],
+      [
+        "中华人民共和国海洋石油勘探开发环境保护管理条例",
+        9
+      ],
+      [
+        "最高人民法院关于审理侵犯商业秘密民事案件适用法律若干问题的规定",
+        8
+      ],
+      [
+        "中华人民共和国著作权法实施条例",
+        7
+      ],
+      [
+        "最高人民法院关于人民法院办理仲裁裁决执行案件若干问题的规定",
+        6
+      ]
+    ]
+  },
+  "top_drift_targets": [
+    {
+      "id": "cn/npcLaw/法律_0166",
+      "title": "中华人民共和国民事诉讼法",
+      "en_title": "Civil Procedure Law",
+      "status": "inForce",
+      "fault_count": 19
+    },
+    {
+      "id": "cn/repealed/0079",
+      "title": "中华人民共和国海洋环境保护法",
+      "en_title": "Marine Env. Prot. Law*",
+      "status": "repealed",
+      "fault_count": 18
+    },
+    {
+      "id": "cn/repealed/0063",
+      "title": "中华人民共和国执业医师法",
+      "en_title": "Practicing Physicians Law*",
+      "status": "repealed",
+      "fault_count": 14
+    },
+    {
+      "id": "cn/npcscLaw/法律_0252",
+      "title": "中华人民共和国著作权法",
+      "en_title": "Copyright Law (2020)",
+      "status": "inForce",
+      "fault_count": 13
+    },
+    {
+      "id": "cn/npcscLaw/法律_0074",
+      "title": "中华人民共和国反不正当竞争法",
+      "en_title": "Anti-Unfair Competition Law",
+      "status": "inForce",
+      "fault_count": 12
+    },
+    {
+      "id": "cn/repealed/0085",
+      "title": "中华人民共和国环境保护法",
+      "en_title": "Environmental Prot. Law*",
+      "status": "repealed",
+      "fault_count": 9
+    },
+    {
+      "id": "cn/repealed/0067",
+      "title": "中华人民共和国放射性污染防治法",
+      "en_title": "Radioactive Pollution Law*",
+      "status": "repealed",
+      "fault_count": 8
+    },
+    {
+      "id": "cn/repealed/0040",
+      "title": "中华人民共和国固体废物污染环境防治法",
+      "en_title": "Solid Waste Law*",
+      "status": "repealed",
+      "fault_count": 6
+    },
+    {
+      "id": "cn/repealed/0075",
+      "title": "中华人民共和国水污染防治法",
+      "en_title": "Water Pollution Law*",
+      "status": "repealed",
+      "fault_count": 6
+    },
+    {
+      "id": "cn/law/company",
+      "title": "中华人民共和国公司法",
+      "en_title": "Company Law (2023)",
+      "status": "inForce",
+      "fault_count": 6
+    }
+  ]
+}

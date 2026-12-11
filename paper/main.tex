@@ -1,0 +1,305 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{natbib}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!65!black,
+  citecolor=blue!65!black,
+  urlcolor=blue!65!black
+}
+
+\lstdefinelanguage{Lean4}{
+  keywords={inductive,structure,def,theorem,by,decide,match,with,where,if,then,else,let,in,namespace,end,import,open,deriving,fun},
+  sensitive=true,
+  morecomment=[l]{--},
+  morecomment=[s]{/-}{-/},
+  morestring=[b]"
+}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{gray!70!black}\itshape,
+  stringstyle=\color{teal!60!black},
+  frame=single,
+  rulecolor=\color{gray!35},
+  breaklines=true,
+  columns=fullflexible
+}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\title{\textbf{StatuteCert-CN: Machine-Verified Multiplex Statutory Network Analysis and Partial-Order Normative Resolution for Chinese Law}}
+
+\author{
+  Author Name\thanks{Corresponding author. Source code, Lean 4 proofs, verified datasets, and interactive 3D visualization are publicly available at \url{https://github.com/ctf714/lean-china-law}.} \\
+  \small School of Electronic Information / Information and Computing Science (AI Track) \\
+  \small \texttt{author@example.edu}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Quantitative legal network studies have mapped statutory complexity in the United States, Germany, and the European Union, yet typically rely on unverified heuristic citation extraction and lack machine-checked normative models. Conversely, recent interactive theorem-proving efforts in Lean~4 demonstrate statutory linting at scale, but focus on Western jurisdictions with total-order conflict canons and leave open how statutory cross-reference graphs behave under systemic legislative shocks.
+We present \textsc{StatuteCert-CN} (released as \texttt{lean-china-law}), an end-to-end formal verification and multiplex complex-network framework covering the full central statutory corpus of the People's Republic of China (PRC). Using a zero-token deterministic parser and a sharded, $O(1)$-indexed Lean~4.36.0 compiler (zero Mathlib, zero \texttt{sorry}, zero \texttt{native\_decide}, standard axioms only), we compile \textbf{1,327} central PRC instruments (\textbf{1,215} officially in-force acts across Constitution, National Laws, Administrative/Supervision Regulations, and Supreme People's Court/Procuratorate Judicial Interpretations, plus \textbf{112} officially repealed central stubs), spanning \textbf{55,026} articles and \textbf{118,932} subdivisions.
+Lean's kernel independently proves \textbf{11,252} live cross-references and \textbf{165} structural and logical faults (including live national laws citing repealed statutes, post-revision article/paragraph drift across tiers, and an exact-integer high-earner severance cliff in Labor Contract Law Art.~47), alongside \textbf{485} mechanical post-reform stale agency names. A stratified manual audit ($n=61$) yields \textbf{98.3\% precision} (95\% Wilson CI $[91.1\%, 99.7\%]$), complemented by \textbf{100\%} seeded-fault recall and 7 kernel-checked negative controls.
+On the theoretical side, we mechanize Articles~98--110 of China's Legislation Law (2023 revision) as a \emph{strict partial-order} resolution and institutional adjudication calculus, proving order-invariance and mandatory escalation soundness for incomparable tiers. Finally, we analyze the resulting machine-verified 6-layer multiplex citation network ($1{,}327$ nodes, $1{,}479$ cross-act directed edges, $4{,}379$ cross-act citations), demonstrating heavy-tail authority concentration ($\alpha_{\text{in}}=1.94 \pm 0.07$, Gini $=0.935$), a \textbf{5.89$\times$} structural fragility gap under targeted hub revisions ($R_{\text{rand}}=0.335$ vs.\ $R_{\text{in}}=0.057$), and a Pareto-efficient greedy recording-and-review (\emph{Bei'an Shencha}) schedule where auditing just 16 downstream instruments eliminates 50\% of all proved cross-tier faults (39 instruments for 80\%).
+\end{abstract}
+
+\noindent\textbf{Keywords:} Computational Law; Lean~4 Formal Verification; Multiplex Complex Networks; Statutory Citation Drift; PRC Legislation Law; Legal Complexity.
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Modern statutory legal systems evolve as vast, interdependent, multi-layered rule architectures \citep{ruhl2017harnessing}. When a legislature codifies a major body of law or revises a high-centrality mother statute, hundreds of subordinate administrative regulations and judicial interpretations referencing its articles, unnumbered paragraphs, or repealed predecessors risk falling silently out of sync. Detecting and quantifying such cross-tier statutory drift requires bridging two research traditions that have largely developed in parallel:
+
+\begin{enumerate}
+  \item \textbf{Formal Verification of Law:} Domain-specific legal languages such as Catala \citep{merigoux2021catala} and large-scale Lean~4 formalizations such as Lexifina's \texttt{lean-us-law} \citep{lexifina2026leanus,demoura2021lean4} demonstrate that proof assistants can check statutory cross-references and numerical invariants with mathematical certainty. However, existing Lean~4 statutory models target Western total-order hierarchies, have faced skepticism over opaque LLM-to-Lean translation gaps, and have not been systematically studied for China's full central legal hierarchy.
+  \item \textbf{Legal Complex Network Science:} Pioneering network analyses of the U.S.~Code \citep{bommarito2010mathematical,katz2014measuring}, German federal law \citep{coupette2021measuring}, and European Union legislation \citep{koniaris2018network} treat statutes as directed graphs to measure complexity growth and resilience. Yet these studies extract citation edges via unverified heuristics—leaving graph noise unquantified—and have not mapped the multi-tier central statutory architecture of the People's Republic of China (PRC).
+\end{enumerate}
+
+The PRC legal system presents distinctive formal and structural challenges. First, Chinese legislative drafting uses \emph{unnumbered implicit paragraphs} (\emph{kuan}, 款) interleaved with explicitly numbered items (\emph{xiang}, 项, e.g., ``（一）'') and frequent relative citations (``preceding paragraph'', 前款), alongside bare-title citations in Supreme People's Court (SPC) judicial interpretations and mixed-script amendment extensions (e.g., Criminal Law Art.~133-1, 第133条之一). Second, China's Legislation Law (\emph{Lifa Fa}, 《中华人民共和国立法法》, 2023 revision) does \emph{not} induce a total order over normative tiers: clashes between State Council departmental rules and provincial local regulations (Art.~106(2)), or between a newer general provision and an older special provision from the same organ (Art.~105), cannot be resolved by rank alone and must escalate to designated constitutional adjudicators. Third, China has undergone sweeping recent codifications and institutional restructurings—the 2020 Civil Code (repealing 9 civil statutes), the 2020 Copyright Law, 2023 Company Law, 2023 Civil Procedure Law, 2025 Anti-Unfair Competition Law, 2026 Environmental Code codification, and the 2018/2023 State Council agency reorganizations—creating a natural laboratory for measuring cross-tier statutory drift.
+
+\paragraph{Contributions.} This paper makes four concrete contributions:
+\begin{itemize}
+  \item \textbf{Sharded $O(1)$-Indexed Lean~4 Compiler for Full Central PRC Law:} We build a deterministic, zero-LLM compiler from pinned \texttt{lexifina/china-law} Markdown \citep{lexifina2026chinalaw} aligned with official \texttt{flk.npc.gov.cn} legal-force status codes into 17 self-contained Lean~4.36.0 shards covering \textbf{1,327} central acts (\textbf{55,026} articles, \textbf{118,932} subdivisions). Every valid reference (\textbf{11,252}) and structural fault certificate (\textbf{164}) is independently verified by Lean's kernel via sound direct-act $O(1)$ lookup theorems with zero \texttt{sorry}, zero \texttt{native\_decide}, and standard axioms only.
+  \item \textbf{Mechanized Partial-Order Calculus for the PRC Legislation Law:} We formalize Articles~98--110 of the 2023 PRC Legislation Law in \texttt{Logic/Kernel/Hierarchy.lean}, proving strict partial-order properties, non-totality, order-invariance (\texttt{resolveClash\_symm}), and mandatory adjudication escalation soundness—strictly generalizing total-order statutory rank canons.
+  \item \textbf{Large-Scale Empirical Audit Compliant with \texttt{STANDARDS.md} 0.1:} We uncover and machine-prove \textbf{165} faults (\textbf{164} cross-tier structural faults plus an exact-integer high-earner severance cliff in Labor Contract Law Art.~47) and \textbf{485} mechanical post-reform stale agency names. Following \citet{lexifina2026standards}, we publish a stratified manual precision audit (\textbf{98.3\%}, 95\% Wilson CI $[91.1\%, 99.7\%]$), a 100\% seeded-fault recall benchmark, and 7 kernel-checked negative controls.
+  \item \textbf{Machine-Verified Multiplex Network, Robustness \& Coordinated Amendment Analysis:} Using Lean~4 as a formal ground-truth edge verifier, we analyze the resulting 6-layer multiplex statutory network, quantifying heavy-tail concentration ($\alpha_{\text{in}}=1.94$, Gini $=0.935$), a \textbf{5.89$\times$} hub-attack vulnerability gap ($R_{\text{rand}}=0.335$ vs.\ $R_{\text{in}}=0.057$), simulated 2-hop revision cascades (top-10 hubs impact 51.3\% of connected live acts), and a greedy recording-and-review schedule clearing 80\% of proved faults in 39 acts.
+\end{itemize}
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Formalization of Statutory Law.}
+\citet{merigoux2021catala} introduced Catala, a domain-specific language based on default logic for translating tax and social-benefit statutes into correct-by-construction executable code verified in F*. With the advent of Lean~4 \citep{demoura2021lean4}, large-scale statutory verification moved toward full national codes: Lexifina's \texttt{lean-us-law} \citep{lexifina2026leanus} formalizes over 3.2 million U.S.~federal provisions across structure, reference, fault, and norm layers, while \texttt{awesome-formal-law} \citep{lexifina2026standards} proposes shared reporting standards (\texttt{STANDARDS.md} draft 0.1) emphasizing epistemic bases (\texttt{proved} vs.\ \texttt{mechanical} vs.\ \texttt{reading}), stratified precision audits, seeded recall, and negative controls. For Chinese law, \citet{yinkaiyu2026leancn} pioneered a curated Lean~4 pilot covering 52 texts ($\sim$3,054 articles) focused on exact arithmetic cliffs and open-texture boundaries. In contrast, \textsc{StatuteCert-CN} automates full-central compilation across 1,327 instruments (55,026 articles), introduces a mechanized partial-order \emph{Legislation Law} escalation calculus, and bridges Lean~4 verification with quantitative multiplex network science.
+
+\paragraph{Legal Complex Network Science and Resilience.}
+\citet{bommarito2010mathematical} and \citet{katz2014measuring} established quantitative structural metrics for the United States Code, later generalized by \citet{coupette2021measuring} into a multi-dimensional time-evolving document network framework comparing U.S.\ and German federal law. \citet{koniaris2018network} modeled European Union legislation as a multi-relational network and studied topological resilience under random and targeted removals. In the Chinese legal domain, graph methods have primarily served judicial case retrieval and heterogeneous legal-AI benchmarks such as LeCaRD \citep{ma2021lecard} rather than full-hierarchy statutory verification. Meanwhile, network robustness under targeted hub attacks \citep{schneider2011mitigation} and structural controllability \citep{liu2011controllability} provide rigorous tools for evaluating systemic vulnerability; our work supplies the first \emph{theorem-prover-verified} multiplex statutory benchmark on which cascading legislative revisions can be simulated without citation-parsing noise.
+
+% ============================================================================
+\section{Formal Architecture and Trusted Computing Base}
+\label{sec:architecture}
+
+A recurring critique of LLM-assisted legal formalizations is the \emph{translation gap}: if an opaque generator emits both code and conclusions, a proof checker may merely verify tautological encodings of upstream bugs. We therefore enforce a strict \textbf{Trusted Computing Base (TCB)} boundary across four layers:
+
+\begin{enumerate}
+  \item \textbf{Deterministic Ingestion (Layer 0):} Statutory article Markdown files are ingested from a pinned commit of \texttt{lexifina/china-law} (\texttt{8cfb75cfc5f3}, as of 2026-12-10) and intersected with official \texttt{flk.npc.gov.cn} legal-force status codes (\texttt{sxx=3} for in-force acts; \texttt{sxx=1} with no active successor for strictly repealed stubs; SHA-256 pinned in \texttt{formalisation.json}).
+  \item \textbf{Zero-Token Chinese Statutory Parser (Layer 1):} Our Python parser (\texttt{tools/cn\_parser.py}) resolves Chinese numerals up to thousands, mixed-script amendment filenames (e.g., \texttt{第133条之一.md} $\to (133,1)$), and \emph{implicit unnumbered paragraphs} (\texttt{k1, k2, ...}) while attaching explicit items (\texttt{（一）} $\to$ \texttt{k1/x1}) and sub-items (\texttt{1.} $\to$ \texttt{k1/x1/m1}) to their governing paragraph without falsely incrementing the paragraph counter. It extracts four citation syntaxes: guillemet external (\texttt{《XX法》第X条第Y款}), bare-title external common in SPC judicial interpretations (\texttt{民法典第一百四十二条第一款}), chained lists (\texttt{、第Y条}), and internal relative citations (\texttt{前款}, \texttt{前两款}, \texttt{本条第X款}).
+  \item \textbf{Closed-World Discipline \& Repeal-Clause Filtering:} Citations to external instruments outside our central corpus are tallied transparently ($n=130$) and \emph{never} flagged as dangling references. Furthermore, citations appearing in full paragraphs containing explicit repeal or transitional-effect clauses (\texttt{同时废止}, \texttt{予以废止}, \texttt{施行前}, or temporal-effect rules) are cleanly excluded ($n=64$) to prevent false positives on repealing clauses such as Civil Code Art.~1260.
+  \item \textbf{Sharded Direct-Act $O(1)$ Kernel Verification (Layers 2--3):} Compiling 55,026 articles into a single monolithic Lean array causes $O(R \cdot N)$ kernel reduction overhead and memory exhaustion. Following the positional-hint paradigm of \texttt{lean-us-law}, we partition all 1,327 acts into 17 self-contained shards (\texttt{S00.lean}--\texttt{S16.lean}, $\le 80$ acts each) using \texttt{FastAct} records. Each shard verifies every valid citation targeting an act in that shard directly against the target \texttt{FastAct} constant via \texttt{FastAct.checkLiveRef}, with zero trust placed in the Python-supplied positional hints $(ai, si)$:
+\end{enumerate}
+
+\begin{lstlisting}[language=Lean4,caption={Soundness of O(1) direct-act subdivision verification in \texttt{CnLaw/Kernel/Basic.lean}.}]
+theorem FastArticle.liveSubAt_sound {a : FastArticle} {path : String} {subIdx : Option Nat}
+    (h : a.liveSubAt path subIdx = true) : a.liveSub path = true
+
+theorem FastAct.checkLiveRef_sound {act : FastAct} {k : ArtKey} {ai : Nat}
+    {sub : String} {si : Option Nat}
+    (h : act.checkLiveRef (some k) (some ai) sub si = true) :
+    act.status == .inForce &&
+      match act.articles[ai]? with
+      | some a => a.key == k && a.liveSub sub
+      | none   => false = true
+\end{lstlisting}
+
+If the Python compiler supplies an incorrect article or paragraph index, \texttt{decide} fails to typecheck. Across all 33 Lean files (69 Lake build jobs), our automated auditor (\texttt{tools/audit.py}) verifies \textbf{zero} occurrences of \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, \texttt{native\_decide}, or \texttt{unsafe}, and executes \texttt{\#print axioms} over 31 core, generated, domain, and negative-control theorems confirming reliance exclusively on Lean's standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}).
+
+\paragraph{Low-Token Neuro-Symbolic Legal IR Pipeline.}
+For deeper deontic rule extraction (Layer 4), directly prompting LLMs to emit raw Lean~4 proof scripts yields high syntax-error rates and excessive token costs. We implement a decoupled pipeline (\texttt{tools/ir\_pipeline.py}): (i) a zero-token deontic/numeric pre-filter skips declarative provisions; (ii) any low-cost OpenAI-compatible model extracts a compact JSON Legal IR (\texttt{modality}, \texttt{subject}, \texttt{action}, \texttt{open\_texture}, verbatim \texttt{quote}); (iii) a dual-model consensus merger (\texttt{consensus\_merge}) flags disagreements for escalation; and (iv) a deterministic compiler emits \texttt{CnLaw/Generated/Norms.lean} with a kernel-checked grounding theorem (\texttt{all\_norms\_grounded}).
+
+% ============================================================================
+\section{Mechanized Partial-Order Calculus for the PRC Legislation Law}
+\label{sec:hierarchy}
+
+Classical conflict-resolution formalizations model \emph{lex superior} as a numeric rank (a total preorder). Articles~98--110 of China's Legislation Law (2023 revision), however, deliberately establish a \textbf{strict partial order} paired with mandatory constitutional adjudication (\emph{Caijue}, 裁决) when incomparable norms clash:
+
+\begin{itemize}
+  \item \textbf{Strict Superiority (Arts.~98--101):} Constitution $\succ$ Laws ($=$ Legislative Interpretations, Art.~53) $\succ$ Administrative Regulations $\succ$ Provincial Local Regulations $\succ$ Municipal Local Regulations $\succ$ Local Government Rules; and Administrative Regulations $\succ$ Departmental Rules.
+  \item \textbf{Tier Incomparability (Art.~106(2)--(3)):} Departmental Rules (\texttt{deptRule}) and Provincial/Municipal Local Regulations (\texttt{provincialLocalReg}) are mutually incomparable; clashes escalate to the State Council for an opinion and—if favoring the departmental rule—to the National People's Congress Standing Committee (NPCSC). Clashes between Departmental Rules and Local Government Rules escalate to the State Council.
+  \item \textbf{Same-Organ Temporal--Specificity Deadlock (Art.~105):} When the \emph{same enacting organ} produces a newer general provision clashing with an older special provision, neither \emph{lex posterior} nor \emph{lex specialis} dominates automatically; the enacting organ itself must adjudicate.
+  \item \textbf{Judicial Interpretations (Art.~110):} Clashes between SPC/SPP Judicial Interpretations and Administrative Regulations or Rules escalate to the NPCSC via Recording and Review (\emph{Bei'an Shencha}).
+\end{itemize}
+
+In \texttt{Logic/Kernel/Hierarchy.lean}, we encode \texttt{strictlySuperior : NormTier -> NormTier -> Bool} and \texttt{resolveClash : NormMeta -> NormMeta -> Specificity -> ResolutionOutcome}, returning either \texttt{.resolved winnerId canon} or \texttt{.escalate authority statuteRef}. We prove eight meta-theorems in Lean~4 without \texttt{sorry}:
+
+\begin{theorem}[Order-Theoretic & Escalation Soundness, \texttt{Logic.Hierarchy}]
+\label{thm:hierarchy}
+The relation \texttt{strictlySuperior} is irreflexive, asymmetric, transitive, and strictly non-total (witnessed by \texttt{deptRule} and \texttt{provincialLocalReg}). Furthermore, for all norm metadata $r_1, r_2$ and relative specificity $s$:
+\begin{enumerate}
+  \item \emph{Lex Superior Dominance:} $\text{strictlySuperior}(r_1.\text{tier}, r_2.\text{tier}) \implies \text{resolveClash}(r_1,r_2,s) = \text{resolved}(r_1.\text{id}, \text{lexSuperior})$.
+  \item \emph{Art.~106(2) Escalation:} $r_1.\text{tier}=\text{deptRule} \land r_2.\text{tier}=\text{provincialLocalReg} \implies \text{resolveClash}(r_1,r_2,s) = \text{escalate}(\text{stateCouncilThenNPCSC})$.
+  \item \emph{Art.~105 Escalation:} Same-tier, same-organ norms with $r_1.\text{enactedOn} < r_2.\text{enactedOn}$ and $r_1$ strictly more specific always escalate to $\text{enactingOrgan}(r_1.\text{organ})$.
+  \item \emph{Order-Invariance (\texttt{resolveClash\_symm}):} $\text{resolveClash}(r_1,r_2,s) = \text{resolveClash}(r_2,r_1,\text{flip}(s))$.
+\end{enumerate}
+\end{theorem}
+
+Complementing \texttt{Hierarchy.lean}, \texttt{Logic/Kernel/Sound.lean} proves \texttt{Body.sound\_iff\_no\_fault} alongside amendment monotonicity (\texttt{repeal\_preserves\_consistency}, \texttt{enact\_preserves\_completeness}), while \texttt{Logic/Labor/} instantiates finite-grid verification (\texttt{Probation.lean}) and exact-integer arithmetic (\texttt{Severance.lean}) on a 4-tier labor law cluster.
+
+% ============================================================================
+\section{Machine-Verified Multiplex Network Analysis}
+\label{sec:network}
+
+We project all Lean-verified cross-references onto a directed weighted 6-layer multiplex network $\mathcal{G} = (V, E, \mathcal{L})$ where $V$ consists of $1{,}327$ statutory acts grouped into layers L1 (Constitution, $n=1$), L2 (National Laws, $n=292$), L3 (Administrative \& Supervision Regulations, $n=583$), L4 (Departmental Rule anchor, $n=1$), L5 (SPC/SPP Judicial Interpretations, $n=338$), and L6 (Officially Repealed Central Stubs, $n=112$). Excluding $7{,}037$ internal self-citations yields \textbf{1,479} cross-act directed weighted edges carrying \textbf{4,379} total cross-act citations (including 164 kernel-proved faulty citations).
+
+\subsection{Global Topology and Interlayer Coupling}
+
+Table~\ref{tab:network_global} summarizes global topological metrics. The network is extremely sparse (density $= 8.41 \times 10^{-4}$) and overwhelmingly asymmetric: edge reciprocity is only \textbf{1.49\%}, the largest strongly connected component (SCC) contains just \textbf{7} acts, whereas the largest weakly connected component (WCC) spans \textbf{848} acts (\textbf{63.9\%} of all central statutes). Thus, China's central legal corpus behaves structurally as a \emph{near-acyclic, vertically stratified dependency hierarchy}.
+
+\begin{table}[t]
+\centering
+\caption{Global topological and concentration metrics of the machine-verified PRC central multiplex legal network ($N=1{,}327$ acts, $55{,}026$ articles).}
+\label{tab:network_global}
+\begin{tabular}{lr|lr}
+\toprule
+\textbf{Metric} & \textbf{Value} & \textbf{Metric} & \textbf{Value} \\
+\midrule
+Total acts ($N$: live / repealed) & 1,327 (1,215 / 112) & Largest WCC size (\%) & 848 (63.9\%) \\
+Connected in-force acts & 869 & Largest SCC size & 7 \\
+Cross-act directed edges & 1,479 & Unweighted in-degree Gini & 0.8815 \\
+Cross-act citation weight & 4,379 & Weighted in-strength Gini & 0.9350 \\
+Internal self-citation weight & 7,037 & In-degree MLE $\alpha_{\text{in}}$ ($k\ge 2$) & $1.94 \pm 0.07$ \\
+Network density & 0.000841 & In-strength MLE $\alpha_s$ ($s\ge 5$) & $1.81 \pm 0.07$ \\
+Edge reciprocity & 0.0149 & Targeted vs.\ random fragility & \textbf{5.89$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:interlayer} displays the $6 \times 6$ interlayer citation matrix. Cross-tier coupling dominates the macro-architecture: L5 Judicial Interpretations emit \textbf{1,957} citations upward into L2 National Laws (accounting for 46 proved article/paragraph drift faults), and L3 Administrative Regulations emit \textbf{1,584} citations upward into L2 National Laws (17 proved drift faults) plus \textbf{73} broken citations leaking into L6 Repealed Stubs. National Laws themselves still leak \textbf{24} verified citations into L6 Repealed Stubs.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.78\linewidth]{figures/fig1_interlayer_matrix.png}
+  \caption{Six-layer multiplex interlayer citation weight matrix across China's central legal hierarchy. Numbers in parentheses report Lean~4 kernel-proved faulty citations (e.g., 46 L5$\to$L2 post-revision drifts and 73 L3$\to$L6 citations leaking into officially repealed statutes).}
+  \label{fig:interlayer}
+\end{figure}
+
+\subsection{Heavy-Tail Authority Concentration and Load-Bearing Hubs}
+
+Using the discrete Clauset--Shalizi--Newman maximum-likelihood estimator \citep{clauset2009power}, both unweighted in-degree ($\alpha_{\text{in}} = 1.94 \pm 0.07$, $n_{\text{tail}}=202$) and weighted in-strength ($\alpha_s = 1.81 \pm 0.07$, $n_{\text{tail}}=129$) exhibit severe heavy-tail concentration (Figure~\ref{fig:ccdf}), confirmed by extreme inequality (in-degree Gini $=0.882$; in-strength Gini $=0.935$). Table~\ref{tab:hubs} lists the top 10 load-bearing statutory hubs. Notably, the \#1 hub—\emph{Civil Procedure Law} ($k_{\text{in}}=97$, $s_{\text{in}}=469$, PageRank $=0.0356$)—generated \textbf{19} kernel-proved downstream faults after its 2021/2023 revisions, whereas the \emph{Civil Code} ($s_{\text{in}}=462$), whose accompanying 9 SPC judicial interpretations were promulgated synchronously in 2021--2025, exhibits \textbf{0} downstream broken citations. This contrast directly validates the importance of coordinated cross-tier legislative cleanup.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig2_degree_ccdf.png}
+  \caption{Log-log complementary cumulative distribution functions (CCDF) of unweighted in-degree and weighted in-strength with Clauset--Shalizi--Newman MLE power-law fits and Gini coefficients.}
+  \label{fig:ccdf}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Top-10 central PRC statutory hubs ranked by weighted in-strength ($s_{\text{in}}$), alongside unweighted in-degree ($k_{\text{in}}$), PageRank, and observed kernel-proved downstream faults.}
+\label{tab:hubs}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Rank} & \textbf{Statute (L2: National Law)} & \textbf{Arts.} & $k_{\text{in}}$ & $s_{\text{in}}$ & \textbf{PageRank} & \textbf{Proved Faults} \\
+\midrule
+1 & Civil Procedure Law (2023 rev.) & 306 & 97 & 469 & 0.03556 & 19 \\
+2 & Civil Code (2020 codification) & 1,260 & 64 & 462 & 0.01566 & 0 \\
+3 & Patent Law (2020 rev.) & 82 & 13 & 189 & 0.00264 & 1 \\
+4 & Administrative Litigation Law & 103 & 33 & 156 & 0.00794 & 1 \\
+5 & Criminal Procedure Law & 308 & 28 & 148 & 0.01813 & 1 \\
+6 & Company Law (2023 rev.) & 266 & 29 & 120 & 0.01451 & 6 \\
+7 & Enterprise Income Tax Law & 60 & 1 & 111 & 0.00077 & 0 \\
+8 & Enterprise Bankruptcy Law & 136 & 11 & 100 & 0.00350 & 0 \\
+9 & State Compensation Law & 42 & 19 & 82 & 0.00802 & 0 \\
+10 & Food Safety Law & 154 & 15 & 73 & 0.00512 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Attack Robustness, Revision Cascades, and Greedy Recording-and-Review}
+
+To evaluate systemic vulnerability to uncoordinated legislative revisions, we compute the \citet{schneider2011mitigation} robustness index $R = \frac{1}{N}\sum_{k=1}^{N} S(k/N)$ on the 869-node connected in-force backbone under four node-removal strategies: random failure (averaged over 30 Monte Carlo trials), article-count ordering, targeted PageRank attack, and targeted weighted in-strength attack (Figure~\ref{fig:robustness}a). While the legal backbone is resilient to random peripheral edits ($R_{\text{rand}} = 0.3351$), targeted removal of high-in-strength hubs collapses connectivity rapidly ($R_{\text{in}} = 0.0569$; $R_{\text{PR}} = 0.0591$)—a \textbf{5.89$\times$ fragility ratio}.
+
+Figure~\ref{fig:robustness}b quantifies simulated 2-hop revision cascades when the top-$k$ mother laws are revised without synchronized downstream amendments. Revising just the \#1 hub (\emph{Civil Procedure Law}) impacts 97 direct and 203 2-hop acts (\textbf{23.36\%} of connected live acts; 10.96\% of cross-act citation weight). Revising the top 5 mother laws impacts \textbf{39.24\%} (29.66\% of citations), and revising the top 10 impacts \textbf{51.32\%} (> half of the entire connected central legal system).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig3_robustness_cascade.png}
+  \caption{(a) Structural robustness $S(q)$ under random vs.\ targeted hub removals (Schneider $R$ shows $5.89\times$ hub fragility). (b) Simulated cascading downstream impact when top-$k$ mother laws undergo uncoordinated revision.}
+  \label{fig:robustness}
+\end{figure}
+
+Finally, we model \textbf{Minimum Coordinated Amendment Scheduling} for China's NPCSC Recording and Review (\emph{Bei'an Shencha}) office. Across our 164 real kernel-proved reference faults distributed over 71 distinct faulty downstream instruments, a greedy schedule prioritizing downstream acts by marginal proved-fault count clears \textbf{50\%} of all proved faults by auditing just \textbf{16} instruments, \textbf{80\%} in \textbf{39} instruments, and \textbf{90\%} in \textbf{55} instruments—led by the \emph{PLA Measures for Implementing the Practicing Physicians Law} (11 proved faults), \emph{Offshore Oil Exploration Environmental Regulations} (9), \emph{SPC Trade Secrets Interpretation} (8), and \emph{Copyright Law Implementing Regulations} (7).
+
+% ============================================================================
+\section{Large-Scale Empirical Audit and Validation}
+\label{sec:audit}
+
+Across 1,327 central acts (55,026 articles), \textsc{StatuteCert-CN} verified 11,252 valid citations and surfaced \textbf{650} standardized faults (Figure~\ref{fig:faults}a): \textbf{165} \texttt{proved} faults (100 \texttt{refToInactive}, 63 \texttt{danglingRef}, 1 \texttt{wrongReference}, 1 \texttt{invertedRule} logic cliff) and \textbf{485} \texttt{mechanical} post-reform \texttt{staleName} findings.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig4_fault_taxonomy.png}
+  \caption{(a) Audited faults across \texttt{STANDARDS.md} families and epistemic bases ($N=650$). (b) Top-10 statutory targets whose repeal (*) or major revision generated the most downstream kernel-proved faults.}
+  \label{fig:faults}
+\end{figure}
+
+\subsection{Representative Verified Findings}
+
+\begin{enumerate}
+  \item \textbf{In-Force National Laws Citing Repealed Statutes (\texttt{refToInactive}, proved):} \emph{Traditional Chinese Medicine Law} Arts.~15 \& 60 still invoke the \emph{Practicing Physicians Law} (repealed 2022 by the \emph{Physicians Law}); \emph{Insurance Law} Art.~42 and \emph{Law on Choice of Law for Foreign-Related Civil Relations} Art.~51 cite the \emph{Succession Law} (repealed 2021 by the Civil Code); \emph{Oil and Natural Gas Pipeline Protection Law} Art.~40 cites the repealed \emph{Tort Liability Law}; \emph{Maternal and Infant Health Care Law} Art.~10 cites the repealed \emph{Marriage Law}; and \emph{Forest Law} Art.~74, \emph{Waterway Law} Art.~44, and \emph{Desertification Control Law} Art.~46 still cite environmental laws superseded by China's 2026 Environmental Code codification (Figure~\ref{fig:faults}b).
+  \item \textbf{Cross-Tier Article/Paragraph Drift After Revisions (\texttt{danglingRef}, proved):} \emph{Copyright Law Implementing Regulations} (Arts.~11, 22, 30, 31, 32) and \emph{Local Chronicles Regulations} (Art.~15) cite \emph{Copyright Law} Arts.~16(2), 33(2), and 40(3)—paragraphs that shifted out of bounds after the 2020 Copyright Law revision. Similarly, \emph{SPC Company Law Interpretation (IV)} Art.~16 cites \emph{Company Law} Art.~71(3) (renumbered to Art.~84 in 2023), \emph{SPC Civil Procedure Interpretation} Art.~497 cites Art.~252(2) (shifted in 2021/2023), and \emph{SPC Trade Secrets Interpretation} cites pre-2025 \emph{Anti-Unfair Competition Law} numbers (12 faults).
+  \item \textbf{Level-Word Drafting Slip (\texttt{wrongReference}, proved):} \emph{Regulations on Foreign Vessels Navigating the Yangtze River} Art.~7(1)(iii) states ``the time reported in the preceding paragraph (\emph{qiankuan}, 前款)'' inside item (iii) of paragraph~1, where no preceding paragraph exists (intended \emph{qianxiang}, 前项).
+  \item \textbf{Post-2018/2023 Institutional Reform Stale Organ Names (\texttt{staleName}, mechanical):} 485 live provisions—including \emph{Trademark Law}, \emph{Auction Law}, \emph{Bidding Law}, \emph{Tobacco Monopoly Law}, and \emph{Water Law}—still name abolished organs such as \emph{Administration for Industry and Commerce} (\texttt{工商行政管理部门/机关}, 411 occurrences), \emph{Environmental Protection Department} (57), \emph{Quality and Technical Supervision} (8), \emph{CBIRC/CIRC} (5), and \emph{National Tourism Administration} (3).
+  \item \textbf{Exact-Integer Statutory Cliff (\texttt{Logic.Labor.Severance}, proved):} Modeling \emph{Labor Contract Law} Art.~47 in integer RMB cents (\emph{fen}) proves \texttt{high\_earner\_cliff\_exists}: for 15 years of service where local average wage is \textyen 10,000, earning \textyen 30,000.00 yields \textyen 450,000.00 ($15\times 30{,}000$), whereas earning \textyen 30,000.01 (\textyen 0.01 higher) triggers Art.~47(2)'s dual cap ($3\times$ wage and 12 years), abruptly dropping statutory severance to \textyen 360,000.00 (\textbf{$-20\%$}, a \textyen 90,000 cliff).
+\end{enumerate}
+
+\subsection{Precision, Recall, and Negative-Control Validation}
+
+Following \citet{lexifina2026standards} \S5, we evaluate precision via a stratified random sample ($n=61$, seed 42) manually checked against verbatim source texts and official \texttt{flk.npc.gov.cn} records, reporting 95\% \citet{wilson1927probable} confidence intervals (Table~\ref{tab:precision}).
+
+\begin{table}[t]
+\centering
+\caption{Stratified manual precision audit (\texttt{results/checked-sample.csv}) with 95\% Wilson confidence intervals, seeded-fault recall, and Lean~4 negative controls.}
+\label{tab:precision}
+\begin{tabular}{lrrrrrc}
+\toprule
+\textbf{Validation Bucket} & \textbf{Sampled} & \textbf{Right} & \textbf{Wrong} & \textbf{Unsure} & \textbf{Precision} & \textbf{95\% Wilson CI} \\
+\midrule
+\texttt{logic:proved} & 1 & 1 & 0 & 0 & 100.0\% & $[20.7\%, 100.0\%]$ \\
+\texttt{outdated:mechanical} & 30 & 30 & 0 & 0 & 100.0\% & $[88.6\%, 100.0\%]$ \\
+\texttt{reference:proved} & 30 & 28 & 1 & 1 & 96.6\% & $[82.8\%, 99.4\%]$ \\
+\midrule
+\textbf{Overall Precision} & \textbf{61} & \textbf{59} & \textbf{1} & \textbf{1} & \textbf{98.3\%} & $\mathbf{[91.1\%, 99.7\%]}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Error Analysis.}
+In the \texttt{reference:proved} bucket, exactly one record (\texttt{CN-REF-0050}, \emph{Foreign Investment Law Implementing Regulations} Art.~44) was a false positive: its grandfathering phrase (\texttt{外商投资法施行前依照《中外合资经营企业法》}) lacked the punctuation character expected by our transitional regex. One record (\texttt{CN-REF-0025}, \emph{Dual-Use Export Control Regulations} Art.~47(3)) was rated \texttt{unsure}: it substantively incorporates Part~I of the annex list of a regulation repealed by Art.~50 of the same instrument—technically a citation to a repealed regulation, yet substantively deliberate.
+On recall, our seeded-fault benchmark (\texttt{tests/test\_seeded\_recall.py}) injects 6 synthetic faults across dangling articles, out-of-bounds implicit paragraphs, repealed-act citations, numbering gaps, and stale agency names, achieving \textbf{100\% recall (6/6)}. Finally, \texttt{Logic/Controls.lean} ships \textbf{7 negative controls} proving via \texttt{decide} that Lean's kernel strictly rejects fabricated invalid references, numbering defects, contradictory rules, and domain coverage gaps.
+
+% ============================================================================
+\section{Limitations, Responsible Disclosure, and Future Work}
+\label{sec:limitations}
+
+Three limitations define clear directions for future work. First, our current corpus covers central PRC statutes, administrative regulations, and judicial interpretations ($1{,}327$ acts), leaving departmental rules ($>2{,}400$ acts) and provincial/municipal local regulations ($>15{,}000$ acts) for Phase~3 scaling—where Art.~106(2) departmental-vs.-local partial-order conflicts can be audited empirically at nationwide scale. Second, our temporal network analysis currently evaluates the 2026 consolidated snapshot; leveraging \texttt{lexifina/china-law}'s 173,430 chronological Git commits will allow reconstructing annual multiplex snapshots from 1979 to 2026 to test predictive power against historical legislative amendments (\texttt{STANDARDS.md} \S5). Third, following responsible disclosure norms \citep{lexifina2026standards}, we distinguish drafting/citation drift (safely publishable as legislative cleanup diagnostics) from exploitable loopholes and encourage constructive submission of verified cleanup lists to legislative review offices.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We introduced \textsc{StatuteCert-CN} (\texttt{lean-china-law}), the first Lean~4 formal verification and machine-verified multiplex complex-network study spanning the full central statutory corpus of the People's Republic of China (1,327 acts, 55,026 articles, 118,932 subdivisions). By combining zero-token deterministic compilation, $O(1)$ sharded direct-act proofs (zero \texttt{sorry}, zero \texttt{native\_decide}), a mechanized partial-order calculus for China's Legislation Law, and rigorous network robustness and cascade analysis, we demonstrated both high-precision real-world statutory bug discovery (165 kernel-proved faults, 98.3\% precision) and a $5.89\times$ hub-fragility law governing legislative revisions. All Lean~4 proofs, Python pipelines, audited CSV/JSONL tables, GraphML multiplex datasets, and interactive 3D visualizations are open-sourced for reproducible computational-law research.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
