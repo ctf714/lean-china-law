@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LeanChinaLaw · 中国多层法律引用复杂网络可视化原型</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #131b31; --border: #243052;
+    --text: #e6ecff; --muted: #93a3c7;
+    --c-const: #f43f5e; --c-law: #3b82f6; --c-reg: #10b981;
+    --c-dept: #f59e0b; --c-ji: #a855f7; --c-rep: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  header {
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    background: linear-gradient(90deg, #0f172a, #17203d);
+  }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.3px; }
+  .subtitle { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .tabs { display: flex; gap: 8px; }
+  .tab {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: #2563eb; border-color: #3b82f6; font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 1fr 330px; min-height: calc(100vh - 76px); }
+  .canvas-wrap { position: relative; overflow: auto; padding: 14px; }
+  svg { width: 100%; height: 760px; background: #0e1529; border: 1px solid var(--border); border-radius: 12px; display: block; }
+  aside {
+    border-left: 1px solid var(--border); background: var(--panel); padding: 16px;
+    display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  }
+  .card { background: #0f162a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .card h3 { margin: 0 0 8px 0; font-size: 13.5px; color: #93c5fd; }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: #141e38; padding: 8px 10px; border-radius: 8px; }
+  .kpi .v { font-size: 19px; font-weight: 700; color: #fff; }
+  .kpi .k { font-size: 11px; color: var(--muted); }
+  .legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .hint { font-size: 12px; color: #cbd5e1; line-height: 1.55; }
+  .shock-box { font-size: 12.5px; line-height: 1.6; color: #fde68a; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; background: #1e293b; color: #7dd3fc; margin-right: 4px; }
+  .btn-reset {
+    margin-top: 8px; padding: 5px 10px; font-size: 12px; border-radius: 6px;
+    border: 1px solid #475569; background: #1e293b; color: #e2e8f0; cursor: pointer;
+  }
+  .node-label { font-size: 11px; fill: #e2e8f0; pointer-events: none; text-anchor: middle; }
+  .layer-band-label { font-size: 12px; font-weight: 600; fill: #94a3b8; }
+  .edge-label { font-size: 10px; fill: #93c5fd; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LeanChinaLaw · 中国多层法律引用复杂网络原型 (Phase 1)</h1>
+    <div class="subtitle">基于 lexifina/china-law (@8cfb75cfc5) · Lean 4.36.0 内核确定性验边（零 sorry）</div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" id="btnMacro" onclick="switchView('macro')">宏观 5 层法典网络 (30 节点 / 671 引用)</button>
+    <button class="tab" id="btnMicro" onclick="switchView('micro')">微观条文级跨层子图 (劳动合同法四级集群)</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="canvas-wrap">
+    <svg id="viz" viewBox="0 0 1120 760"></svg>
+  </div>
+  <aside>
+    <div class="card">
+      <h3>网络统计摘要 (实测数据)</h3>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="v">31</div><div class="k">法典节点 (含9部废止旧法)</div></div>
+        <div class="kpi"><div class="v">1026</div><div class="k">Lean 验真引用总权重</div></div>
+        <div class="kpi"><div class="v">319</div><div class="k">跨层边权重 (Interlayer)</div></div>
+        <div class="kpi"><div class="v">706</div><div class="k">法典内部条文互引</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>交互演示：模拟修法/废止级联冲击</h3>
+      <div id="inspector" class="hint">
+        点击任意法典节点（例如 <b>中华人民共和国民法典</b> 或 <b>中华人民共和国劳动合同法</b>），模拟对该节点施加“大修/废止移除攻击”，高亮显示受波及的所有下位法/司法解释及级联断链数！
+      </div>
+      <button class="btn-reset" onclick="resetSelection()">重置高亮</button>
+    </div>
+
+    <div class="card">
+      <h3>《立法法》层级图例</h3>
+      <div class="legend">
+        <div><span class="dot" style="background:var(--c-const)"></span>Layer 1 · 宪法 (Constitution)</div>
+        <div><span class="dot" style="background:var(--c-law)"></span>Layer 2 · 法律 (NPC / NPCSC Law)</div>
+        <div><span class="dot" style="background:var(--c-reg)"></span>Layer 3 · 行政法规 (Admin Regulation)</div>
+        <div><span class="dot" style="background:var(--c-dept)"></span>Layer 4 · 部门规章 (Dept Rule)</div>
+        <div><span class="dot" style="background:var(--c-ji)"></span>Layer 5 · 司法解释 (SPC Judicial Interp)</div>
+        <div><span class="dot" style="background:var(--c-rep)"></span>历史对照层 · 2021 民法典废止 9 部旧法</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>边类型说明</h3>
+      <div class="hint">
+        <span class="badge" style="color:#34d399">实线箭头</span> 跨层引用边（下位法/司法解释 → 上位法，线宽 ∝ 引用次数）<br/>
+        <span class="badge" style="color:#fbbf24">虚线箭头</span> 同层跨法引用边（如 劳动争议解释二 → 解释一）<br/>
+        <span class="badge" style="color:#f87171">红色虚线</span> 2021《民法典》第1260条立法废止边（历史移除事件）
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const GRAPH = {"name": "PRC Machine-Verified Multiplex Statutory Citation Network (Phase 1)", "as_of": "2026-12-10", "upstream_commit": "8cfb75cfc5f3fb8a27e225d57c8d5203f5c9c90f", "verified_by": "Lean 4.36.0 kernel (zero sorry, zero native_decide)", "summary": {"nodes": 31, "layers": ["adminReg", "constitution", "deptRule", "judicialInterp", "npcLaw", "npcscLaw"], "directed_weighted_edges": 36, "total_citation_weight": 1026, "interlayer_citation_weight": 319, "intralayer_citation_weight": 1, "internal_self_citation_weight": 706, "broken_or_repealed_citation_weight": 0}, "nodes": [{"id": "cn/const/1982", "title": "中华人民共和国宪法", "layer": "constitution", "status": "inForce", "cluster": "Core", "articles": 143, "subdivisions": 354}, {"id": "cn/law/legislation", "title": "中华人民共和国立法法", "layer": "npcLaw", "status": "inForce", "cluster": "Core", "articles": 120, "subdivisions": 249}, {"id": "cn/law/civil_code", "title": "中华人民共和国民法典", "layer": "npcLaw", "status": "inForce", "cluster": "ClusterA", "articles": 1260, "subdivisions": 2126}, {"id": "cn/ji/civil_general", "title": "最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 39, "subdivisions": 72}, {"id": "cn/ji/civil_property_1", "title": "最高人民法院关于适用《中华人民共和国民法典》物权编的解释（一）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 21, "subdivisions": 38}, {"id": "cn/ji/civil_contract_gen", "title": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 69, "subdivisions": 180}, {"id": "cn/ji/civil_marriage_1", "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 91, "subdivisions": 156}, {"id": "cn/ji/civil_marriage_2", "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（二）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 23, "subdivisions": 41}, {"id": "cn/ji/civil_succession_1", "title": "最高人民法院关于适用《中华人民共和国民法典》继承编的解释（一）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 45, "subdivisions": 52}, {"id": "cn/ji/civil_tort_1", "title": "最高人民法院关于适用《中华人民共和国民法典》侵权责任编的解释（一）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 26, "subdivisions": 42}, {"id": "cn/ji/civil_security", "title": "最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 71, "subdivisions": 188}, {"id": "cn/ji/civil_temporal", "title": "最高人民法院关于适用《中华人民共和国民法典》时间效力的若干规定", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterA", "articles": 28, "subdivisions": 32}, {"id": "cn/law/labor_contract", "title": "中华人民共和国劳动合同法", "layer": "npcscLaw", "status": "inForce", "cluster": "ClusterB", "articles": 98, "subdivisions": 232}, {"id": "cn/law/labor", "title": "中华人民共和国劳动法", "layer": "npcscLaw", "status": "inForce", "cluster": "ClusterB", "articles": 107, "subdivisions": 192}, {"id": "cn/reg/labor_contract_impl", "title": "中华人民共和国劳动合同法实施条例", "layer": "adminReg", "status": "inForce", "cluster": "ClusterB", "articles": 38, "subdivisions": 72}, {"id": "cn/dept/labor_dispatch", "title": "劳务派遣暂行规定", "layer": "deptRule", "status": "inForce", "cluster": "ClusterB", "articles": 29, "subdivisions": 64}, {"id": "cn/ji/labor_dispute_1", "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（一）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterB", "articles": 54, "subdivisions": 125}, {"id": "cn/ji/labor_dispute_2", "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（二）", "layer": "judicialInterp", "status": "inForce", "cluster": "ClusterB", "articles": 21, "subdivisions": 51}, {"id": "cn/law/criminal", "title": "中华人民共和国刑法", "layer": "npcLaw", "status": "inForce", "cluster": "Core", "articles": 505, "subdivisions": 1161}, {"id": "cn/law/company", "title": "中华人民共和国公司法", "layer": "npcscLaw", "status": "inForce", "cluster": "Core", "articles": 266, "subdivisions": 660}, {"id": "cn/law/iit", "title": "中华人民共和国个人所得税法", "layer": "npcscLaw", "status": "inForce", "cluster": "Core", "articles": 22, "subdivisions": 104}, {"id": "cn/reg/iit_impl", "title": "中华人民共和国个人所得税法实施条例", "layer": "adminReg", "status": "inForce", "cluster": "Core", "articles": 36, "subdivisions": 82}, {"id": "cn/repealed/marriage_1980", "title": "中华人民共和国婚姻法", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/succession_1985", "title": "中华人民共和国继承法", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/general_principles_1986", "title": "中华人民共和国民法通则", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/adoption_1991", "title": "中华人民共和国收养法", "layer": "npcscLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/guarantee_1995", "title": "中华人民共和国担保法", "layer": "npcscLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/contract_1999", "title": "中华人民共和国合同法", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/property_2007", "title": "中华人民共和国物权法", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/tort_2009", "title": "中华人民共和国侵权责任法", "layer": "npcscLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}, {"id": "cn/repealed/general_provisions_2017", "title": "中华人民共和国民法总则", "layer": "npcLaw", "status": "repealed", "cluster": "RepealedStub", "articles": 0, "subdivisions": 0}], "edges": [{"source": "cn/dept/labor_dispatch", "target": "cn/dept/labor_dispatch", "source_layer": "deptRule", "target_layer": "deptRule", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 9}, {"source": "cn/dept/labor_dispatch", "target": "cn/law/labor_contract", "source_layer": "deptRule", "target_layer": "npcscLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 11}, {"source": "cn/dept/labor_dispatch", "target": "cn/reg/labor_contract_impl", "source_layer": "deptRule", "target_layer": "adminReg", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 1}, {"source": "cn/ji/civil_contract_gen", "target": "cn/ji/civil_contract_gen", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 20}, {"source": "cn/ji/civil_contract_gen", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 48}, {"source": "cn/ji/civil_general", "target": "cn/ji/civil_general", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 4}, {"source": "cn/ji/civil_general", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 42}, {"source": "cn/ji/civil_marriage_1", "target": "cn/ji/civil_marriage_1", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 7}, {"source": "cn/ji/civil_marriage_1", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 50}, {"source": "cn/ji/civil_marriage_2", "target": "cn/ji/civil_marriage_2", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 8}, {"source": "cn/ji/civil_marriage_2", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 17}, {"source": "cn/ji/civil_property_1", "target": "cn/ji/civil_property_1", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 1}, {"source": "cn/ji/civil_property_1", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 16}, {"source": "cn/ji/civil_security", "target": "cn/ji/civil_security", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 23}, {"source": "cn/ji/civil_security", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 19}, {"source": "cn/ji/civil_succession_1", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 12}, {"source": "cn/ji/civil_temporal", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 23}, {"source": "cn/ji/civil_tort_1", "target": "cn/ji/civil_tort_1", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 4}, {"source": "cn/ji/civil_tort_1", "target": "cn/law/civil_code", "source_layer": "judicialInterp", "target_layer": "npcLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 23}, {"source": "cn/ji/labor_dispute_1", "target": "cn/ji/labor_dispute_1", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 2}, {"source": "cn/ji/labor_dispute_1", "target": "cn/law/labor_contract", "source_layer": "judicialInterp", "target_layer": "npcscLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 12}, {"source": "cn/ji/labor_dispute_2", "target": "cn/ji/labor_dispute_1", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "intralayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 1}, {"source": "cn/ji/labor_dispute_2", "target": "cn/ji/labor_dispute_2", "source_layer": "judicialInterp", "target_layer": "judicialInterp", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 3}, {"source": "cn/ji/labor_dispute_2", "target": "cn/law/labor_contract", "source_layer": "judicialInterp", "target_layer": "npcscLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 6}, {"source": "cn/ji/labor_dispute_2", "target": "cn/reg/labor_contract_impl", "source_layer": "judicialInterp", "target_layer": "adminReg", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 1}, {"source": "cn/law/civil_code", "target": "cn/law/civil_code", "source_layer": "npcLaw", "target_layer": "npcLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 115}, {"source": "cn/law/company", "target": "cn/law/company", "source_layer": "npcscLaw", "target_layer": "npcscLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 83}, {"source": "cn/law/criminal", "target": "cn/law/criminal", "source_layer": "npcLaw", "target_layer": "npcLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 355}, {"source": "cn/law/iit", "target": "cn/law/iit", "source_layer": "npcscLaw", "target_layer": "npcscLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 8}, {"source": "cn/law/labor", "target": "cn/law/labor", "source_layer": "npcscLaw", "target_layer": "npcscLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 10}, {"source": "cn/law/labor_contract", "target": "cn/law/labor_contract", "source_layer": "npcscLaw", "target_layer": "npcscLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 34}, {"source": "cn/law/legislation", "target": "cn/law/legislation", "source_layer": "npcLaw", "target_layer": "npcLaw", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 15}, {"source": "cn/reg/iit_impl", "target": "cn/law/iit", "source_layer": "adminReg", "target_layer": "npcscLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 16}, {"source": "cn/reg/iit_impl", "target": "cn/reg/iit_impl", "source_layer": "adminReg", "target_layer": "adminReg", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 4}, {"source": "cn/reg/labor_contract_impl", "target": "cn/law/labor_contract", "source_layer": "adminReg", "target_layer": "npcscLaw", "edge_scope": "interlayer", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 22}, {"source": "cn/reg/labor_contract_impl", "target": "cn/reg/labor_contract_impl", "source_layer": "adminReg", "target_layer": "adminReg", "edge_scope": "self", "verification_status": "verified_live", "target_act_status": "inForce", "weight": 1}]};
+const MICRO = {"nodes": [{"id": "cn/dept/labor_dispatch#a12", "label": "劳务派遣规定 第12条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a13", "label": "劳务派遣规定 第13条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a17", "label": "劳务派遣规定 第17条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a20", "label": "劳务派遣规定 第20条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a21", "label": "劳务派遣规定 第21条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a23", "label": "劳务派遣规定 第23条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a24", "label": "劳务派遣规定 第24条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a8", "label": "劳务派遣规定 第8条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/dept/labor_dispatch#a9", "label": "劳务派遣规定 第9条", "act_id": "cn/dept/labor_dispatch", "layer": "deptRule"}, {"id": "cn/ji/labor_dispute_1#a1", "label": "劳动解释(一) 第1条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a13", "label": "劳动解释(一) 第13条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a34", "label": "劳动解释(一) 第34条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a41", "label": "劳动解释(一) 第41条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a46", "label": "劳动解释(一) 第46条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a47", "label": "劳动解释(一) 第47条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_1#a50", "label": "劳动解释(一) 第50条", "act_id": "cn/ji/labor_dispute_1", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a10", "label": "劳动解释(二) 第10条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a12", "label": "劳动解释(二) 第12条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a16", "label": "劳动解释(二) 第16条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a19", "label": "劳动解释(二) 第19条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a8", "label": "劳动解释(二) 第8条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/ji/labor_dispute_2#a9", "label": "劳动解释(二) 第9条", "act_id": "cn/ji/labor_dispute_2", "layer": "judicialInterp"}, {"id": "cn/law/labor_contract#a14", "label": "劳动合同法 第14条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a18", "label": "劳动合同法 第18条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a22", "label": "劳动合同法 第22条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a28", "label": "劳动合同法 第28条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a30", "label": "劳动合同法 第30条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a38", "label": "劳动合同法 第38条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a39", "label": "劳动合同法 第39条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a4", "label": "劳动合同法 第4条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a40", "label": "劳动合同法 第40条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a42", "label": "劳动合同法 第42条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a43", "label": "劳动合同法 第43条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a44", "label": "劳动合同法 第44条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a46", "label": "劳动合同法 第46条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a47", "label": "劳动合同法 第47条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a48", "label": "劳动合同法 第48条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a62", "label": "劳动合同法 第62条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a67", "label": "劳动合同法 第67条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a7", "label": "劳动合同法 第7条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a8", "label": "劳动合同法 第8条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a82", "label": "劳动合同法 第82条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a83", "label": "劳动合同法 第83条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a85", "label": "劳动合同法 第85条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a87", "label": "劳动合同法 第87条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/law/labor_contract#a92", "label": "劳动合同法 第92条", "act_id": "cn/law/labor_contract", "layer": "npcscLaw"}, {"id": "cn/reg/labor_contract_impl#a11", "label": "实施条例 第11条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a13", "label": "实施条例 第13条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a16", "label": "实施条例 第16条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a17", "label": "实施条例 第17条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a20", "label": "实施条例 第20条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a22", "label": "实施条例 第22条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a23", "label": "实施条例 第23条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a25", "label": "实施条例 第25条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a26", "label": "实施条例 第26条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a27", "label": "实施条例 第27条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a28", "label": "实施条例 第28条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a29", "label": "实施条例 第29条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a31", "label": "实施条例 第31条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a32", "label": "实施条例 第32条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a6", "label": "实施条例 第6条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a7", "label": "实施条例 第7条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a8", "label": "实施条例 第8条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}, {"id": "cn/reg/labor_contract_impl#a9", "label": "实施条例 第9条", "act_id": "cn/reg/labor_contract_impl", "layer": "adminReg"}], "edges": [{"source": "cn/reg/labor_contract_impl#a6", "target": "cn/law/labor_contract#a82", "weight": 1, "quote": "月不满一年未与劳动者订立书面劳动合同的，应当依照劳动合同法第八十二条的规定向劳动者每月支付两倍的工资，并与劳动者补订"}, {"source": "cn/reg/labor_contract_impl#a6", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "，用人单位应当书面通知劳动者终止劳动关系，并依照劳动合同法第四十七条的规定支付经济补偿。"}, {"source": "cn/reg/labor_contract_impl#a7", "target": "cn/law/labor_contract#a82", "weight": 1, "quote": "用工之日起满一个月的次日至满一年的前一日应当依照劳动合同法第八十二条的规定向劳动者每月支付两倍的工资，并视为自用工之"}, {"source": "cn/reg/labor_contract_impl#a8", "target": "cn/law/labor_contract#a7", "weight": 1, "quote": "劳动合同法第七条规定的职工名册，应当包括劳动者姓名、性别、公民身"}, {"source": "cn/reg/labor_contract_impl#a9", "target": "cn/law/labor_contract#a14", "weight": 1, "quote": "劳动合同法第十四条第二款规定的连续工作满10年的起始时间，应当自用人单位"}, {"source": "cn/reg/labor_contract_impl#a11", "target": "cn/law/labor_contract#a14", "weight": 1, "quote": "除劳动者与用人单位协商一致的情形外，劳动者依照劳动合同法第十四条第二款的规定，提出订立无固定期限劳动合同的，用人单位应"}, {"source": "cn/reg/labor_contract_impl#a11", "target": "cn/law/labor_contract#a18", "weight": 1, "quote": "诚实信用的原则协商确定；对协商不一致的内容，依照劳动合同法第十八条的规定执行。"}, {"source": "cn/reg/labor_contract_impl#a13", "target": "cn/law/labor_contract#a44", "weight": 1, "quote": "用人单位与劳动者不得在劳动合同法第四十四条规定的劳动合同终止情形之外约定其他的劳动合同终止"}, {"source": "cn/reg/labor_contract_impl#a16", "target": "cn/law/labor_contract#a22", "weight": 1, "quote": "劳动合同法第二十二条第二款规定的培训费用，包括用人单位为了对劳动者进行专业"}, {"source": "cn/reg/labor_contract_impl#a17", "target": "cn/law/labor_contract#a22", "weight": 1, "quote": "劳动合同期满，但是用人单位与劳动者依照劳动合同法第二十二条的规定约定的服务期尚未到期的，劳动合同应当续延至"}, {"source": "cn/reg/labor_contract_impl#a20", "target": "cn/law/labor_contract#a40", "weight": 1, "quote": "用人单位依照劳动合同法第四十条的规定，选择额外支付劳动者一个月工资解除劳动合同"}, {"source": "cn/reg/labor_contract_impl#a22", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "限的劳动合同因任务完成而终止的，用人单位应当依照劳动合同法第四十七条的规定向劳动者支付经济补偿。"}, {"source": "cn/reg/labor_contract_impl#a23", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "用人单位依法终止工伤职工的劳动合同的，除依照劳动合同法第四十七条的规定支付经济补偿外，还应当依照国家有关工伤保险"}, {"source": "cn/reg/labor_contract_impl#a25", "target": "cn/law/labor_contract#a87", "weight": 1, "quote": "位违反劳动合同法的规定解除或者终止劳动合同，依照劳动合同法第八十七条的规定支付了赔偿金的，不再支付经济补偿。赔偿金的"}, {"source": "cn/reg/labor_contract_impl#a26", "target": "cn/law/labor_contract#a38", "weight": 1, "quote": "用人单位与劳动者约定了服务期，劳动者依照劳动合同法第三十八条的规定解除劳动合同的，不属于违反服务期的约定，用"}, {"source": "cn/reg/labor_contract_impl#a27", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "劳动合同法第四十七条规定的经济补偿的月工资按照劳动者应得工资计算，包"}, {"source": "cn/reg/labor_contract_impl#a28", "target": "cn/law/labor_contract#a67", "weight": 1, "quote": "派遣单位，向本单位或者所属单位派遣劳动者的，属于劳动合同法第六十七条规定的不得设立的劳务派遣单位。"}, {"source": "cn/reg/labor_contract_impl#a29", "target": "cn/law/labor_contract#a62", "weight": 1, "quote": "用工单位应当履行劳动合同法第六十二条规定的义务，维护被派遣劳动者的合法权益。"}, {"source": "cn/reg/labor_contract_impl#a31", "target": "cn/law/labor_contract#a46", "weight": 1, "quote": "派遣劳动者依法解除、终止劳动合同的经济补偿，依照劳动合同法第四十六条、第四十七条的规定执行。"}, {"source": "cn/reg/labor_contract_impl#a31", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "派遣劳动者依法解除、终止劳动合同的经济补偿，依照劳动合同法第四十六条、第四十七条的规定执行。"}, {"source": "cn/reg/labor_contract_impl#a32", "target": "cn/law/labor_contract#a48", "weight": 1, "quote": "位违法解除或者终止被派遣劳动者的劳动合同的，依照劳动合同法第四十八条的规定执行。"}, {"source": "cn/dept/labor_dispatch#a8", "target": "cn/law/labor_contract#a8", "weight": 1, "quote": "（一）如实告知被派遣劳动者劳动合同法第八条规定的事项、应遵守的规章制度以及劳务派遣协议的内"}, {"source": "cn/dept/labor_dispatch#a9", "target": "cn/law/labor_contract#a62", "weight": 1, "quote": "用工单位应当按照劳动合同法第六十二条规定，向被派遣劳动者提供与工作岗位相关的福利待遇"}, {"source": "cn/dept/labor_dispatch#a12", "target": "cn/law/labor_contract#a40", "weight": 1, "quote": "（一）用工单位有劳动合同法第四十条第三项、第四十一条规定情形的；"}, {"source": "cn/dept/labor_dispatch#a13", "target": "cn/law/labor_contract#a42", "weight": 1, "quote": "被派遣劳动者有劳动合同法第四十二条规定情形的，在派遣期限届满前，用工单位不得依据本"}, {"source": "cn/dept/labor_dispatch#a17", "target": "cn/law/labor_contract#a46", "weight": 1, "quote": "劳务派遣单位因劳动合同法第四十六条或者本规定第十五条、第十六条规定的情形，与被派遣"}, {"source": "cn/dept/labor_dispatch#a20", "target": "cn/law/labor_contract#a92", "weight": 1, "quote": "同法和劳动合同法实施条例有关劳务派遣规定的，按照劳动合同法第九十二条规定执行。"}, {"source": "cn/dept/labor_dispatch#a21", "target": "cn/law/labor_contract#a48", "weight": 1, "quote": "反本规定解除或者终止被派遣劳动者劳动合同的，按照劳动合同法第四十八条、第八十七条规定执行。"}, {"source": "cn/dept/labor_dispatch#a21", "target": "cn/law/labor_contract#a87", "weight": 1, "quote": "反本规定解除或者终止被派遣劳动者劳动合同的，按照劳动合同法第四十八条、第八十七条规定执行。"}, {"source": "cn/dept/labor_dispatch#a23", "target": "cn/law/labor_contract#a83", "weight": 1, "quote": "劳务派遣单位违反本规定第六条规定的，按照劳动合同法第八十三条规定执行。"}, {"source": "cn/dept/labor_dispatch#a24", "target": "cn/law/labor_contract#a92", "weight": 1, "quote": "用工单位违反本规定退回被派遣劳动者的，按照劳动合同法第九十二条第二款规定执行。"}, {"source": "cn/ji/labor_dispute_1#a1", "target": "cn/law/labor_contract#a85", "weight": 1, "quote": "（八）劳动者依据劳动合同法第八十五条规定，要求用人单位支付加付赔偿金发生的纠纷；"}, {"source": "cn/ji/labor_dispute_1#a13", "target": "cn/law/labor_contract#a30", "weight": 2, "quote": "劳动者依据劳动合同法第三十条第二款和调解仲裁法第十六条规定向人民法院申请支付令，符"}, {"source": "cn/ji/labor_dispute_1#a34", "target": "cn/law/labor_contract#a14", "weight": 1, "quote": "根据劳动合同法第十四条规定，用人单位应当与劳动者签订无固定期限劳动合同"}, {"source": "cn/ji/labor_dispute_1#a41", "target": "cn/law/labor_contract#a28", "weight": 1, "quote": "确认为无效，劳动者已付出劳动的，用人单位应当按照劳动合同法第二十八条、第四十六条、第四十七条的规定向劳动者支付劳动报酬和经济补偿。"}, {"source": "cn/ji/labor_dispute_1#a41", "target": "cn/law/labor_contract#a46", "weight": 1, "quote": "确认为无效，劳动者已付出劳动的，用人单位应当按照劳动合同法第二十八条、第四十六条、第四十七条的规定向劳动者支付劳动报酬和经济补偿。"}, {"source": "cn/ji/labor_dispute_1#a41", "target": "cn/law/labor_contract#a47", "weight": 1, "quote": "确认为无效，劳动者已付出劳动的，用人单位应当按照劳动合同法第二十八条、第四十六条、第四十七条的规定向劳动者支付劳动报酬和经济补偿。"}, {"source": "cn/ji/labor_dispute_1#a46", "target": "cn/law/labor_contract#a38", "weight": 1, "quote": "人单位工作，原用人单位未支付经济补偿，劳动者依据劳动合同法第三十八条规定与新用人单位解除劳动合同，或者新用人单位向劳"}, {"source": "cn/ji/labor_dispute_1#a47", "target": "cn/law/labor_contract#a39", "weight": 1, "quote": "建立了工会组织的用人单位解除劳动合同符合劳动合同法第三十九条、第四十条规定，但未按照劳动合同法第四十三条规定事先通知工"}, {"source": "cn/ji/labor_dispute_1#a47", "target": "cn/law/labor_contract#a40", "weight": 1, "quote": "建立了工会组织的用人单位解除劳动合同符合劳动合同法第三十九条、第四十条规定，但未按照劳动合同法第四十三条规定事先通知工"}, {"source": "cn/ji/labor_dispute_1#a47", "target": "cn/law/labor_contract#a43", "weight": 1, "quote": "符合劳动合同法第三十九条、第四十条规定，但未按照劳动合同法第四十三条规定事先通知工会，劳动者以用人单位违法解除劳动合"}, {"source": "cn/ji/labor_dispute_1#a50", "target": "cn/law/labor_contract#a4", "weight": 1, "quote": "用人单位根据劳动合同法第四条规定，通过民主程序制定的规章制度，不违反国家法律"}, {"source": "cn/ji/labor_dispute_2#a8", "target": "cn/law/labor_contract#a42", "weight": 1, "quote": "（一）劳动合同法第四十二条规定的用人单位不得解除劳动合同的；"}, {"source": "cn/ji/labor_dispute_2#a8", "target": "cn/reg/labor_contract_impl#a17", "weight": 1, "quote": "（二）劳动合同法实施条例第十七条规定的服务期尚未到期的；"}, {"source": "cn/ji/labor_dispute_2#a9", "target": "cn/law/labor_contract#a14", "weight": 1, "quote": "有证据证明存在劳动合同法第十四条第三款规定的“视为用人单位与劳动者已订立无固定期限劳动"}, {"source": "cn/ji/labor_dispute_2#a10", "target": "cn/law/labor_contract#a14", "weight": 1, "quote": "有下列情形之一的，人民法院应认定为符合劳动合同法第十四条第二款第三项“连续订立二次固定期限劳动合同”的规定："}, {"source": "cn/ji/labor_dispute_2#a12", "target": "cn/law/labor_contract#a38", "weight": 1, "quote": "特殊待遇，劳动者违反约定提前解除劳动合同且不符合劳动合同法第三十八条规定的单方解除劳动合同情形时，用人单位请求劳动者"}, {"source": "cn/ji/labor_dispute_2#a16", "target": "cn/law/labor_contract#a48", "weight": 1, "quote": "劳动合同后，有下列情形之一的，人民法院可以认定为劳动合同法第四十八条规定的“劳动合同已经不能继续履行”："}, {"source": "cn/ji/labor_dispute_2#a19", "target": "cn/law/labor_contract#a38", "weight": 1, "quote": "诺无效。用人单位未依法缴纳社会保险费，劳动者根据劳动合同法第三十八条第一款第三项规定请求解除劳动合同、由用人单位支付经济补"}]};
+
+const SHORT_NAMES = {
+  "cn/const/1982": "宪法 (143条)",
+  "cn/law/legislation": "立法法 (120条)",
+  "cn/law/civil_code": "民法典 (1260条)",
+  "cn/law/criminal": "刑法 (含修正案)",
+  "cn/law/labor_contract": "劳动合同法 (98条)",
+  "cn/law/labor": "劳动法 (107条)",
+  "cn/law/company": "公司法 (266条)",
+  "cn/law/iit": "个税法 (22条)",
+  "cn/reg/labor_contract_impl": "劳动合同法实施条例 (38条)",
+  "cn/reg/iit_impl": "个税法实施条例 (36条)",
+  "cn/dept/labor_dispatch": "劳务派遣暂行规定 (29条)",
+  "cn/ji/civil_general": "民法典·总则编解释",
+  "cn/ji/civil_property_1": "物权编解释(一)",
+  "cn/ji/civil_contract_gen": "合同编通则解释",
+  "cn/ji/civil_marriage_1": "婚姻家庭解释(一)",
+  "cn/ji/civil_marriage_2": "婚姻家庭解释(二)",
+  "cn/ji/civil_succession_1": "继承编解释(一)",
+  "cn/ji/civil_tort_1": "侵权责任解释(一)",
+  "cn/ji/civil_security": "担保制度解释",
+  "cn/ji/civil_temporal": "民法典时间效力",
+  "cn/ji/labor_dispute_1": "劳动争议解释(一)",
+  "cn/ji/labor_dispute_2": "劳动争议解释(二)",
+  "cn/repealed/contract_1999": "旧·合同法(废)",
+  "cn/repealed/property_2007": "旧·物权法(废)",
+  "cn/repealed/guarantee_1995": "旧·担保法(废)",
+  "cn/repealed/marriage_1980": "旧·婚姻法(废)",
+  "cn/repealed/tort_2009": "旧·侵权法(废)",
+  "cn/repealed/general_provisions_2017": "旧·民法总则(废)",
+  "cn/repealed/general_principles_1986": "旧·民法通则(废)",
+  "cn/repealed/succession_1985": "旧·继承法(废)",
+  "cn/repealed/adoption_1991": "旧·收养法(废)"
+};
+
+const LAYER_META = [
+  { key: "constitution", y: 78,  label: "Layer 1 · 宪法", color: "#f43f5e" },
+  { key: "law",          y: 200, label: "Layer 2 · 法律 (全国人大及常委会)", color: "#3b82f6" },
+  { key: "adminReg",     y: 330, label: "Layer 3 · 行政法规 (国务院)", color: "#10b981" },
+  { key: "deptRule",     y: 445, label: "Layer 4 · 部门规章 (部委)", color: "#f59e0b" },
+  { key: "judicialInterp", y: 565, label: "Layer 5 · 最高法司法解释", color: "#a855f7" },
+  { key: "repealed",     y: 685, label: "历史移除层 · 2021 民法典废止 9 部旧法", color: "#64748b" }
+];
+
+let currentView = "macro";
+let selectedNode = null;
+
+function mapLayer(node) {
+  if (node.status === "repealed") return "repealed";
+  if (node.layer === "npcLaw" || node.layer === "npcscLaw") return "law";
+  return node.layer;
+}
+
+function layerColor(lkey) {
+  const f = LAYER_META.find(m => m.key === lkey);
+  return f ? f.color : "#94a3b8";
+}
+
+function switchView(v) {
+  currentView = v;
+  selectedNode = null;
+  document.getElementById("btnMacro").classList.toggle("active", v === "macro");
+  document.getElementById("btnMicro").classList.toggle("active", v === "micro");
+  render();
+}
+
+function resetSelection() {
+  selectedNode = null;
+  document.getElementById("inspector").innerHTML = "点击任意法典节点，模拟大修/废止冲击并高亮受波及的跨层依赖节点。";
+  render();
+}
+
+function el(tag, attrs = {}, text = null) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== null) e.textContent = text;
+  return e;
+}
+
+function render() {
+  const svg = document.getElementById("viz");
+  svg.innerHTML = "";
+
+  // Arrow markers
+  const defs = el("defs");
+  for (const [id, color] of [["arr-inter", "#34d399"], ["arr-intra", "#fbbf24"], ["arr-shock", "#f43f5e"], ["arr-rep", "#ef4444"]]) {
+    const m = el("marker", { id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+    m.appendChild(el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+    defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+
+  if (currentView === "macro") renderMacro(svg);
+  else renderMicro(svg);
+}
+
+function renderMacro(svg) {
+  const W = 1120;
+  // Draw horizontal layer bands
+  for (const lm of LAYER_META) {
+    svg.appendChild(el("rect", {
+      x: 16, y: lm.y - 44, width: W - 32, height: 88, rx: 10,
+      fill: "#131c33", stroke: "#1f2c4d", "stroke-width": 1
+    }));
+    svg.appendChild(el("text", { x: 30, y: lm.y - 26, class: "layer-band-label" }, lm.label));
+  }
+
+  // Group nodes by layer
+  const groups = {};
+  for (const lm of LAYER_META) groups[lm.key] = [];
+  for (const n of GRAPH.nodes) groups[mapLayer(n)].push(n);
+
+  const pos = {};
+  for (const lm of LAYER_META) {
+    const arr = groups[lm.key];
+    const padX = 110;
+    const span = W - 2 * padX;
+    arr.forEach((n, idx) => {
+      const x = arr.length === 1 ? W / 2 : padX + (span * idx) / (arr.length - 1);
+      pos[n.id] = { x, y: lm.y + 6, node: n, lkey: lm.key };
+    });
+  }
+
+  // Cross-act citation edges (excluding self-loops from arrow clutter; show self-count in tooltip)
+  const crossEdges = GRAPH.edges.filter(e => e.source !== e.target);
+  const selfMap = {};
+  GRAPH.edges.filter(e => e.source === e.target).forEach(e => selfMap[e.source] = e.weight);
+
+  // Compute impacted set if a node is selected (reverse reachability: who cites selectedNode?)
+  const impactedNodes = new Set();
+  const impactedEdges = new Set();
+  if (selectedNode) {
+    impactedNodes.add(selectedNode);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const e of crossEdges) {
+        if (impactedNodes.has(e.target) && !impactedNodes.has(e.source)) {
+          impactedNodes.add(e.source);
+          changed = true;
+        }
+        if (impactedNodes.has(e.target)) impactedEdges.add(e);
+      }
+    }
+  }
+
+  // Draw historical repeal edges from Civil Code to 9 repealed stubs (dashed red)
+  const ccPos = pos["cn/law/civil_code"];
+  for (const n of groups["repealed"]) {
+    const p = pos[n.id];
+    const dimmed = selectedNode && selectedNode !== "cn/law/civil_code";
+    svg.appendChild(el("path", {
+      d: `M ${ccPos.x} ${ccPos.y + 18} C ${ccPos.x} ${(ccPos.y + p.y)/2}, ${p.x} ${(ccPos.y + p.y)/2}, ${p.x} ${p.y - 12}`,
+      fill: "none", stroke: "#ef4444", "stroke-width": 1.1, "stroke-dasharray": "4,4",
+      opacity: dimmed ? 0.12 : 0.35, "marker-end": "url(#arr-rep)"
+    }));
+  }
+
+  // Draw verified citation edges
+  for (const e of crossEdges) {
+    const s = pos[e.source], t = pos[e.target];
+    if (!s || !t) continue;
+    const isHit = impactedEdges.has(e);
+    const dimmed = selectedNode && !isHit;
+    const sw = Math.max(1.4, Math.min(6.5, 1 + Math.log2(e.weight + 1) * 1.15));
+    const color = isHit ? "#f43f5e" : (e.edge_scope === "intralayer" ? "#fbbf24" : "#34d399");
+    const marker = isHit ? "url(#arr-shock)" : (e.edge_scope === "intralayer" ? "url(#arr-intra)" : "url(#arr-inter)");
+    const mx = (s.x + t.x) / 2 + (s.y === t.y ? 0 : (s.x < t.x ? -22 : 22));
+    const my = (s.y + t.y) / 2 + (s.y === t.y ? -32 : 0);
+    svg.appendChild(el("path", {
+      d: `M ${s.x} ${s.y} Q ${mx} ${my} ${t.x} ${t.y}`,
+      fill: "none", stroke: color, "stroke-width": sw,
+      "stroke-dasharray": e.edge_scope === "intralayer" ? "5,3" : "none",
+      opacity: dimmed ? 0.1 : 0.85, "marker-end": marker
+    }));
+    if (!dimmed && e.weight >= 10) {
+      svg.appendChild(el("text", { x: mx, y: my, class: "edge-label" }, `${e.weight}`));
+    }
+  }
+
+  // Draw nodes
+  for (const [id, p] of Object.entries(pos)) {
+    const n = p.node;
+    const r = n.status === "repealed" ? 9 : Math.max(11, Math.min(24, 9 + Math.sqrt(n.articles) * 0.42));
+    const dimmed = selectedNode && !impactedNodes.has(id);
+    const isSel = selectedNode === id;
+    const g = el("g", { style: "cursor:pointer", opacity: dimmed ? 0.22 : 1 });
+    g.appendChild(el("circle", {
+      cx: p.x, cy: p.y, r,
+      fill: layerColor(p.lkey),
+      stroke: isSel ? "#ffffff" : (impactedNodes.has(id) && selectedNode ? "#fda4af" : "#0b1020"),
+      "stroke-width": isSel ? 3.5 : 2
+    }));
+    g.appendChild(el("text", { x: p.x, y: p.y + r + 13, class: "node-label" }, SHORT_NAMES[id] || n.title));
+    g.addEventListener("click", () => {
+      selectedNode = id;
+      const incoming = crossEdges.filter(e => e.target === id);
+      const outgoing = crossEdges.filter(e => e.source === id);
+      const totalIn = incoming.reduce((a, b) => a + b.weight, 0);
+      const totalOut = outgoing.reduce((a, b) => a + b.weight, 0);
+      const selfW = selfMap[id] || 0;
+      const cascadeActs = [...impactedNodes].filter(x => x !== id);
+      // Recompute fresh cascade for clicked node
+      const hitSet = new Set([id]);
+      let ch = true;
+      while (ch) {
+        ch = false;
+        for (const e of crossEdges) {
+          if (hitSet.has(e.target) && !hitSet.has(e.source)) { hitSet.add(e.source); ch = true; }
+        }
+      }
+      const affected = [...hitSet].filter(x => x !== id);
+      const brokenW = crossEdges.filter(e => hitSet.has(e.target)).reduce((a, b) => a + b.weight, 0);
+      document.getElementById("inspector").innerHTML = `
+        <b>${n.title}</b><br/>
+        层级: <code>${n.layer}</code> · 条文数: <b>${n.articles}</b> · 内部互引: <b>${selfW}</b><br/>
+        入度引用权重: <b>${totalIn}</b>（来自 ${incoming.length} 部下位/配套法规）<br/>
+        出度引用权重: <b>${totalOut}</b><br/><br/>
+        <div class="shock-box">
+          <b>模拟大修/移除冲击结果：</b><br/>
+          将直接/间接波及 <b>${affected.length}</b> 部下位法或司法解释，触发 <b>${brokenW}</b> 条跨层引用面临级联修订/断链风险！
+        </div>`;
+      render();
+    });
+    svg.appendChild(g);
+  }
+}
+
+function renderMicro(svg) {
+  const W = 1120;
+  const microLayers = [
+    { key: "npcscLaw", y: 130, label: "Layer 2 · 法律条文（《劳动合同法》被密集引用枢纽条文）", color: "#3b82f6" },
+    { key: "adminReg", y: 310, label: "Layer 3 · 行政法规条文（《劳动合同法实施条例》）", color: "#10b981" },
+    { key: "deptRule", y: 490, label: "Layer 4 · 部门规章条文（《劳务派遣暂行规定》）", color: "#f59e0b" },
+    { key: "judicialInterp", y: 650, label: "Layer 5 · 最高法司法解释条文（劳动争议解释一、二）", color: "#a855f7" }
+  ];
+  for (const lm of microLayers) {
+    svg.appendChild(el("rect", { x: 16, y: lm.y - 52, width: W - 32, height: 112, rx: 10, fill: "#131c33", stroke: "#1f2c4d" }));
+    svg.appendChild(el("text", { x: 30, y: lm.y - 32, class: "layer-band-label" }, lm.label));
+  }
+
+  const groups = {};
+  microLayers.forEach(l => groups[l.key] = []);
+  MICRO.nodes.forEach(n => { if (groups[n.layer]) groups[n.layer].push(n); });
+
+  const pos = {};
+  for (const lm of microLayers) {
+    const arr = groups[lm.key];
+    const padX = 75, span = W - 2 * padX;
+    arr.forEach((n, idx) => {
+      const x = arr.length <= 1 ? W / 2 : padX + (span * idx) / (arr.length - 1);
+      const yOffset = (idx % 2 === 0 ? -6 : 16);
+      pos[n.id] = { x, y: lm.y + yOffset, node: n, color: lm.color };
+    });
+  }
+
+  for (const e of MICRO.edges) {
+    const s = pos[e.source], t = pos[e.target];
+    if (!s || !t) continue;
+    const mx = (s.x + t.x) / 2;
+    const my = (s.y + t.y) / 2;
+    const path = el("path", {
+      d: `M ${s.x} ${s.y} Q ${mx} ${my} ${t.x} ${t.y}`,
+      fill: "none", stroke: "#34d399", "stroke-width": Math.min(4, 1.3 + e.weight * 0.7),
+      opacity: 0.7, "marker-end": "url(#arr-inter)"
+    });
+    svg.appendChild(path);
+  }
+
+  for (const [id, p] of Object.entries(pos)) {
+    const g = el("g", { style: "cursor:pointer" });
+    g.appendChild(el("circle", { cx: p.x, cy: p.y, r: 7.5, fill: p.color, stroke: "#0b1020", "stroke-width": 1.5 }));
+    g.appendChild(el("text", { x: p.x, y: p.y + 18, class: "node-label", style: "font-size:9.5px" }, p.node.label.replace("劳动合同法 ", "合").replace("实施条例 ", "条").replace("劳务派遣规定 ", "派").replace("劳动解释(一) ", "解一").replace("劳动解释(二) ", "解二")));
+    g.addEventListener("click", () => {
+      const rel = MICRO.edges.filter(e => e.source === id || e.target === id);
+      const listHtml = rel.slice(0, 6).map(e => `• <code>${e.source.split('#')[1]} → ${e.target.split('#')[1]}</code>：${e.quote}`).join("<br/>");
+      document.getElementById("inspector").innerHTML = `<b>${p.node.label}</b><br/>关联跨层条文边数: <b>${rel.length}</b><br/><br/>${listHtml}`;
+    });
+    svg.appendChild(g);
+  }
+  document.getElementById("inspector").innerHTML = `微观条文级子图：共 <b>${MICRO.nodes.length}</b> 个参与跨层互引的具体法条节点、<b>${MICRO.edges.length}</b> 条精确到“条”的跨层有向边。点击任意法条圆点可查看原始法条引文！`;
+}
+
+render();
+</script>
+</body>
+</html>

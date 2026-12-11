@@ -1,0 +1,666 @@
+{
+  "name": "PRC Machine-Verified Multiplex Statutory Citation Network (Phase 1)",
+  "as_of": "2026-12-10",
+  "upstream_commit": "8cfb75cfc5f3fb8a27e225d57c8d5203f5c9c90f",
+  "verified_by": "Lean 4.36.0 kernel (zero sorry, zero native_decide)",
+  "summary": {
+    "nodes": 31,
+    "layers": [
+      "adminReg",
+      "constitution",
+      "deptRule",
+      "judicialInterp",
+      "npcLaw",
+      "npcscLaw"
+    ],
+    "directed_weighted_edges": 36,
+    "total_citation_weight": 1026,
+    "interlayer_citation_weight": 319,
+    "intralayer_citation_weight": 1,
+    "internal_self_citation_weight": 706,
+    "broken_or_repealed_citation_weight": 0
+  },
+  "nodes": [
+    {
+      "id": "cn/const/1982",
+      "title": "中华人民共和国宪法",
+      "layer": "constitution",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 143,
+      "subdivisions": 354
+    },
+    {
+      "id": "cn/law/legislation",
+      "title": "中华人民共和国立法法",
+      "layer": "npcLaw",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 120,
+      "subdivisions": 249
+    },
+    {
+      "id": "cn/law/civil_code",
+      "title": "中华人民共和国民法典",
+      "layer": "npcLaw",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 1260,
+      "subdivisions": 2126
+    },
+    {
+      "id": "cn/ji/civil_general",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 39,
+      "subdivisions": 72
+    },
+    {
+      "id": "cn/ji/civil_property_1",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》物权编的解释（一）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 21,
+      "subdivisions": 38
+    },
+    {
+      "id": "cn/ji/civil_contract_gen",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 69,
+      "subdivisions": 180
+    },
+    {
+      "id": "cn/ji/civil_marriage_1",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 91,
+      "subdivisions": 156
+    },
+    {
+      "id": "cn/ji/civil_marriage_2",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（二）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 23,
+      "subdivisions": 41
+    },
+    {
+      "id": "cn/ji/civil_succession_1",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》继承编的解释（一）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 45,
+      "subdivisions": 52
+    },
+    {
+      "id": "cn/ji/civil_tort_1",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》侵权责任编的解释（一）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 26,
+      "subdivisions": 42
+    },
+    {
+      "id": "cn/ji/civil_security",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 71,
+      "subdivisions": 188
+    },
+    {
+      "id": "cn/ji/civil_temporal",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》时间效力的若干规定",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterA",
+      "articles": 28,
+      "subdivisions": 32
+    },
+    {
+      "id": "cn/law/labor_contract",
+      "title": "中华人民共和国劳动合同法",
+      "layer": "npcscLaw",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 98,
+      "subdivisions": 232
+    },
+    {
+      "id": "cn/law/labor",
+      "title": "中华人民共和国劳动法",
+      "layer": "npcscLaw",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 107,
+      "subdivisions": 192
+    },
+    {
+      "id": "cn/reg/labor_contract_impl",
+      "title": "中华人民共和国劳动合同法实施条例",
+      "layer": "adminReg",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 38,
+      "subdivisions": 72
+    },
+    {
+      "id": "cn/dept/labor_dispatch",
+      "title": "劳务派遣暂行规定",
+      "layer": "deptRule",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 29,
+      "subdivisions": 64
+    },
+    {
+      "id": "cn/ji/labor_dispute_1",
+      "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（一）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 54,
+      "subdivisions": 125
+    },
+    {
+      "id": "cn/ji/labor_dispute_2",
+      "title": "最高人民法院关于审理劳动争议案件适用法律问题的解释（二）",
+      "layer": "judicialInterp",
+      "status": "inForce",
+      "cluster": "ClusterB",
+      "articles": 21,
+      "subdivisions": 51
+    },
+    {
+      "id": "cn/law/criminal",
+      "title": "中华人民共和国刑法",
+      "layer": "npcLaw",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 505,
+      "subdivisions": 1161
+    },
+    {
+      "id": "cn/law/company",
+      "title": "中华人民共和国公司法",
+      "layer": "npcscLaw",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 266,
+      "subdivisions": 660
+    },
+    {
+      "id": "cn/law/iit",
+      "title": "中华人民共和国个人所得税法",
+      "layer": "npcscLaw",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 22,
+      "subdivisions": 104
+    },
+    {
+      "id": "cn/reg/iit_impl",
+      "title": "中华人民共和国个人所得税法实施条例",
+      "layer": "adminReg",
+      "status": "inForce",
+      "cluster": "Core",
+      "articles": 36,
+      "subdivisions": 82
+    },
+    {
+      "id": "cn/repealed/marriage_1980",
+      "title": "中华人民共和国婚姻法",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/succession_1985",
+      "title": "中华人民共和国继承法",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/general_principles_1986",
+      "title": "中华人民共和国民法通则",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/adoption_1991",
+      "title": "中华人民共和国收养法",
+      "layer": "npcscLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/guarantee_1995",
+      "title": "中华人民共和国担保法",
+      "layer": "npcscLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/contract_1999",
+      "title": "中华人民共和国合同法",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/property_2007",
+      "title": "中华人民共和国物权法",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/tort_2009",
+      "title": "中华人民共和国侵权责任法",
+      "layer": "npcscLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    },
+    {
+      "id": "cn/repealed/general_provisions_2017",
+      "title": "中华人民共和国民法总则",
+      "layer": "npcLaw",
+      "status": "repealed",
+      "cluster": "RepealedStub",
+      "articles": 0,
+      "subdivisions": 0
+    }
+  ],
+  "edges": [
+    {
+      "source": "cn/dept/labor_dispatch",
+      "target": "cn/dept/labor_dispatch",
+      "source_layer": "deptRule",
+      "target_layer": "deptRule",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 9
+    },
+    {
+      "source": "cn/dept/labor_dispatch",
+      "target": "cn/law/labor_contract",
+      "source_layer": "deptRule",
+      "target_layer": "npcscLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 11
+    },
+    {
+      "source": "cn/dept/labor_dispatch",
+      "target": "cn/reg/labor_contract_impl",
+      "source_layer": "deptRule",
+      "target_layer": "adminReg",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 1
+    },
+    {
+      "source": "cn/ji/civil_contract_gen",
+      "target": "cn/ji/civil_contract_gen",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 20
+    },
+    {
+      "source": "cn/ji/civil_contract_gen",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 48
+    },
+    {
+      "source": "cn/ji/civil_general",
+      "target": "cn/ji/civil_general",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 4
+    },
+    {
+      "source": "cn/ji/civil_general",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 42
+    },
+    {
+      "source": "cn/ji/civil_marriage_1",
+      "target": "cn/ji/civil_marriage_1",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 7
+    },
+    {
+      "source": "cn/ji/civil_marriage_1",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 50
+    },
+    {
+      "source": "cn/ji/civil_marriage_2",
+      "target": "cn/ji/civil_marriage_2",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 8
+    },
+    {
+      "source": "cn/ji/civil_marriage_2",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 17
+    },
+    {
+      "source": "cn/ji/civil_property_1",
+      "target": "cn/ji/civil_property_1",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 1
+    },
+    {
+      "source": "cn/ji/civil_property_1",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 16
+    },
+    {
+      "source": "cn/ji/civil_security",
+      "target": "cn/ji/civil_security",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 23
+    },
+    {
+      "source": "cn/ji/civil_security",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 19
+    },
+    {
+      "source": "cn/ji/civil_succession_1",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 12
+    },
+    {
+      "source": "cn/ji/civil_temporal",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 23
+    },
+    {
+      "source": "cn/ji/civil_tort_1",
+      "target": "cn/ji/civil_tort_1",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 4
+    },
+    {
+      "source": "cn/ji/civil_tort_1",
+      "target": "cn/law/civil_code",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 23
+    },
+    {
+      "source": "cn/ji/labor_dispute_1",
+      "target": "cn/ji/labor_dispute_1",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 2
+    },
+    {
+      "source": "cn/ji/labor_dispute_1",
+      "target": "cn/law/labor_contract",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcscLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 12
+    },
+    {
+      "source": "cn/ji/labor_dispute_2",
+      "target": "cn/ji/labor_dispute_1",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "intralayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 1
+    },
+    {
+      "source": "cn/ji/labor_dispute_2",
+      "target": "cn/ji/labor_dispute_2",
+      "source_layer": "judicialInterp",
+      "target_layer": "judicialInterp",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 3
+    },
+    {
+      "source": "cn/ji/labor_dispute_2",
+      "target": "cn/law/labor_contract",
+      "source_layer": "judicialInterp",
+      "target_layer": "npcscLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 6
+    },
+    {
+      "source": "cn/ji/labor_dispute_2",
+      "target": "cn/reg/labor_contract_impl",
+      "source_layer": "judicialInterp",
+      "target_layer": "adminReg",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 1
+    },
+    {
+      "source": "cn/law/civil_code",
+      "target": "cn/law/civil_code",
+      "source_layer": "npcLaw",
+      "target_layer": "npcLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 115
+    },
+    {
+      "source": "cn/law/company",
+      "target": "cn/law/company",
+      "source_layer": "npcscLaw",
+      "target_layer": "npcscLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 83
+    },
+    {
+      "source": "cn/law/criminal",
+      "target": "cn/law/criminal",
+      "source_layer": "npcLaw",
+      "target_layer": "npcLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 355
+    },
+    {
+      "source": "cn/law/iit",
+      "target": "cn/law/iit",
+      "source_layer": "npcscLaw",
+      "target_layer": "npcscLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 8
+    },
+    {
+      "source": "cn/law/labor",
+      "target": "cn/law/labor",
+      "source_layer": "npcscLaw",
+      "target_layer": "npcscLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 10
+    },
+    {
+      "source": "cn/law/labor_contract",
+      "target": "cn/law/labor_contract",
+      "source_layer": "npcscLaw",
+      "target_layer": "npcscLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 34
+    },
+    {
+      "source": "cn/law/legislation",
+      "target": "cn/law/legislation",
+      "source_layer": "npcLaw",
+      "target_layer": "npcLaw",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 15
+    },
+    {
+      "source": "cn/reg/iit_impl",
+      "target": "cn/law/iit",
+      "source_layer": "adminReg",
+      "target_layer": "npcscLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 16
+    },
+    {
+      "source": "cn/reg/iit_impl",
+      "target": "cn/reg/iit_impl",
+      "source_layer": "adminReg",
+      "target_layer": "adminReg",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 4
+    },
+    {
+      "source": "cn/reg/labor_contract_impl",
+      "target": "cn/law/labor_contract",
+      "source_layer": "adminReg",
+      "target_layer": "npcscLaw",
+      "edge_scope": "interlayer",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 22
+    },
+    {
+      "source": "cn/reg/labor_contract_impl",
+      "target": "cn/reg/labor_contract_impl",
+      "source_layer": "adminReg",
+      "target_layer": "adminReg",
+      "edge_scope": "self",
+      "verification_status": "verified_live",
+      "target_act_status": "inForce",
+      "weight": 1
+    }
+  ]
+}

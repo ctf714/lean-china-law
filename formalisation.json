@@ -1,0 +1,30 @@
+{
+  "jurisdiction": "CN",
+  "scope": [
+    "constitution",
+    "statutes",
+    "regulations",
+    "civil",
+    "labor"
+  ],
+  "as_of": "2026-12-10",
+  "sources": [
+    {
+      "name": "lexifina/china-law",
+      "url": "https://github.com/lexifina/china-law",
+      "commit": "8cfb75cfc5f3fb8a27e225d57c8d5203f5c9c90f",
+      "retrieved": "2026-12-11"
+    }
+  ],
+  "levels": [
+    "structure",
+    "references",
+    "rules"
+  ],
+  "prover": "lean 4.36.0",
+  "results": "results/",
+  "licence": {
+    "code": "MIT",
+    "data": "CC0-1.0"
+  }
+}

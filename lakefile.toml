@@ -1,0 +1,8 @@
+name = "LeanChinaLaw"
+defaultTargets = ["CnLaw", "Logic"]
+
+[[lean_lib]]
+name = "CnLaw"
+
+[[lean_lib]]
+name = "Logic"

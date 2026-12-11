@@ -1,0 +1,378 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <key id="d_title" for="node" attr.name="title" attr.type="string"/>
+  <key id="d_layer" for="node" attr.name="layer" attr.type="string"/>
+  <key id="d_status" for="node" attr.name="status" attr.type="string"/>
+  <key id="d_articles" for="node" attr.name="articles" attr.type="int"/>
+  <key id="e_scope" for="edge" attr.name="edge_scope" attr.type="string"/>
+  <key id="e_vstatus" for="edge" attr.name="verification_status" attr.type="string"/>
+  <key id="e_weight" for="edge" attr.name="weight" attr.type="int"/>
+  <graph id="PRC_Multiplex_Law_Phase1" edgedefault="directed">
+    <node id="cn/const/1982">
+      <data key="d_title">中华人民共和国宪法</data>
+      <data key="d_layer">constitution</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">143</data>
+    </node>
+    <node id="cn/law/legislation">
+      <data key="d_title">中华人民共和国立法法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">120</data>
+    </node>
+    <node id="cn/law/civil_code">
+      <data key="d_title">中华人民共和国民法典</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">1260</data>
+    </node>
+    <node id="cn/ji/civil_general">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">39</data>
+    </node>
+    <node id="cn/ji/civil_property_1">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》物权编的解释（一）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">21</data>
+    </node>
+    <node id="cn/ji/civil_contract_gen">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">69</data>
+    </node>
+    <node id="cn/ji/civil_marriage_1">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">91</data>
+    </node>
+    <node id="cn/ji/civil_marriage_2">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（二）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">23</data>
+    </node>
+    <node id="cn/ji/civil_succession_1">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》继承编的解释（一）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">45</data>
+    </node>
+    <node id="cn/ji/civil_tort_1">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》侵权责任编的解释（一）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">26</data>
+    </node>
+    <node id="cn/ji/civil_security">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">71</data>
+    </node>
+    <node id="cn/ji/civil_temporal">
+      <data key="d_title">最高人民法院关于适用《中华人民共和国民法典》时间效力的若干规定</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">28</data>
+    </node>
+    <node id="cn/law/labor_contract">
+      <data key="d_title">中华人民共和国劳动合同法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">98</data>
+    </node>
+    <node id="cn/law/labor">
+      <data key="d_title">中华人民共和国劳动法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">107</data>
+    </node>
+    <node id="cn/reg/labor_contract_impl">
+      <data key="d_title">中华人民共和国劳动合同法实施条例</data>
+      <data key="d_layer">adminReg</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">38</data>
+    </node>
+    <node id="cn/dept/labor_dispatch">
+      <data key="d_title">劳务派遣暂行规定</data>
+      <data key="d_layer">deptRule</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">29</data>
+    </node>
+    <node id="cn/ji/labor_dispute_1">
+      <data key="d_title">最高人民法院关于审理劳动争议案件适用法律问题的解释（一）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">54</data>
+    </node>
+    <node id="cn/ji/labor_dispute_2">
+      <data key="d_title">最高人民法院关于审理劳动争议案件适用法律问题的解释（二）</data>
+      <data key="d_layer">judicialInterp</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">21</data>
+    </node>
+    <node id="cn/law/criminal">
+      <data key="d_title">中华人民共和国刑法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">505</data>
+    </node>
+    <node id="cn/law/company">
+      <data key="d_title">中华人民共和国公司法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">266</data>
+    </node>
+    <node id="cn/law/iit">
+      <data key="d_title">中华人民共和国个人所得税法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">22</data>
+    </node>
+    <node id="cn/reg/iit_impl">
+      <data key="d_title">中华人民共和国个人所得税法实施条例</data>
+      <data key="d_layer">adminReg</data>
+      <data key="d_status">inForce</data>
+      <data key="d_articles">36</data>
+    </node>
+    <node id="cn/repealed/marriage_1980">
+      <data key="d_title">中华人民共和国婚姻法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/succession_1985">
+      <data key="d_title">中华人民共和国继承法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/general_principles_1986">
+      <data key="d_title">中华人民共和国民法通则</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/adoption_1991">
+      <data key="d_title">中华人民共和国收养法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/guarantee_1995">
+      <data key="d_title">中华人民共和国担保法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/contract_1999">
+      <data key="d_title">中华人民共和国合同法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/property_2007">
+      <data key="d_title">中华人民共和国物权法</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/tort_2009">
+      <data key="d_title">中华人民共和国侵权责任法</data>
+      <data key="d_layer">npcscLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <node id="cn/repealed/general_provisions_2017">
+      <data key="d_title">中华人民共和国民法总则</data>
+      <data key="d_layer">npcLaw</data>
+      <data key="d_status">repealed</data>
+      <data key="d_articles">0</data>
+    </node>
+    <edge id="e1" source="cn/dept/labor_dispatch" target="cn/dept/labor_dispatch">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">9</data>
+    </edge>
+    <edge id="e2" source="cn/dept/labor_dispatch" target="cn/law/labor_contract">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">11</data>
+    </edge>
+    <edge id="e3" source="cn/dept/labor_dispatch" target="cn/reg/labor_contract_impl">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">1</data>
+    </edge>
+    <edge id="e4" source="cn/ji/civil_contract_gen" target="cn/ji/civil_contract_gen">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">20</data>
+    </edge>
+    <edge id="e5" source="cn/ji/civil_contract_gen" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">48</data>
+    </edge>
+    <edge id="e6" source="cn/ji/civil_general" target="cn/ji/civil_general">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">4</data>
+    </edge>
+    <edge id="e7" source="cn/ji/civil_general" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">42</data>
+    </edge>
+    <edge id="e8" source="cn/ji/civil_marriage_1" target="cn/ji/civil_marriage_1">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">7</data>
+    </edge>
+    <edge id="e9" source="cn/ji/civil_marriage_1" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">50</data>
+    </edge>
+    <edge id="e10" source="cn/ji/civil_marriage_2" target="cn/ji/civil_marriage_2">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">8</data>
+    </edge>
+    <edge id="e11" source="cn/ji/civil_marriage_2" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">17</data>
+    </edge>
+    <edge id="e12" source="cn/ji/civil_property_1" target="cn/ji/civil_property_1">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">1</data>
+    </edge>
+    <edge id="e13" source="cn/ji/civil_property_1" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">16</data>
+    </edge>
+    <edge id="e14" source="cn/ji/civil_security" target="cn/ji/civil_security">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">23</data>
+    </edge>
+    <edge id="e15" source="cn/ji/civil_security" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">19</data>
+    </edge>
+    <edge id="e16" source="cn/ji/civil_succession_1" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">12</data>
+    </edge>
+    <edge id="e17" source="cn/ji/civil_temporal" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">23</data>
+    </edge>
+    <edge id="e18" source="cn/ji/civil_tort_1" target="cn/ji/civil_tort_1">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">4</data>
+    </edge>
+    <edge id="e19" source="cn/ji/civil_tort_1" target="cn/law/civil_code">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">23</data>
+    </edge>
+    <edge id="e20" source="cn/ji/labor_dispute_1" target="cn/ji/labor_dispute_1">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">2</data>
+    </edge>
+    <edge id="e21" source="cn/ji/labor_dispute_1" target="cn/law/labor_contract">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">12</data>
+    </edge>
+    <edge id="e22" source="cn/ji/labor_dispute_2" target="cn/ji/labor_dispute_1">
+      <data key="e_scope">intralayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">1</data>
+    </edge>
+    <edge id="e23" source="cn/ji/labor_dispute_2" target="cn/ji/labor_dispute_2">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">3</data>
+    </edge>
+    <edge id="e24" source="cn/ji/labor_dispute_2" target="cn/law/labor_contract">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">6</data>
+    </edge>
+    <edge id="e25" source="cn/ji/labor_dispute_2" target="cn/reg/labor_contract_impl">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">1</data>
+    </edge>
+    <edge id="e26" source="cn/law/civil_code" target="cn/law/civil_code">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">115</data>
+    </edge>
+    <edge id="e27" source="cn/law/company" target="cn/law/company">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">83</data>
+    </edge>
+    <edge id="e28" source="cn/law/criminal" target="cn/law/criminal">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">355</data>
+    </edge>
+    <edge id="e29" source="cn/law/iit" target="cn/law/iit">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">8</data>
+    </edge>
+    <edge id="e30" source="cn/law/labor" target="cn/law/labor">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">10</data>
+    </edge>
+    <edge id="e31" source="cn/law/labor_contract" target="cn/law/labor_contract">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">34</data>
+    </edge>
+    <edge id="e32" source="cn/law/legislation" target="cn/law/legislation">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">15</data>
+    </edge>
+    <edge id="e33" source="cn/reg/iit_impl" target="cn/law/iit">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">16</data>
+    </edge>
+    <edge id="e34" source="cn/reg/iit_impl" target="cn/reg/iit_impl">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">4</data>
+    </edge>
+    <edge id="e35" source="cn/reg/labor_contract_impl" target="cn/law/labor_contract">
+      <data key="e_scope">interlayer</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">22</data>
+    </edge>
+    <edge id="e36" source="cn/reg/labor_contract_impl" target="cn/reg/labor_contract_impl">
+      <data key="e_scope">self</data>
+      <data key="e_vstatus">verified_live</data>
+      <data key="e_weight">1</data>
+    </edge>
+  </graph>
+</graphml>

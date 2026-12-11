@@ -1,0 +1,22 @@
+# Lean 4 / Lake build artifacts
+.lake/
+build/
+
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Upstream large corpus clones (fetched reproducibly via tools/fetch_corpus.py)
+data/upstream/
+
+# Local secrets & API keys (never commit)
+.env
+*.local.json
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

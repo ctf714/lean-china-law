@@ -1,0 +1,27 @@
+{
+  "jurisdiction": "CN",
+  "as_of": "2026-12-10",
+  "upstream_commit": "8cfb75cfc5f3fb8a27e225d57c8d5203f5c9c90f",
+  "corpus": {
+    "acts_total": 31,
+    "acts_in_force": 22,
+    "acts_repealed_stubs": 9,
+    "articles_total": 3112,
+    "subdivisions_total": 6273,
+    "valid_refs_kernel_proved": 1026,
+    "out_of_scope_external_refs": 15
+  },
+  "faults_total": 1,
+  "by_family": {
+    "logic": 1
+  },
+  "by_kind": {
+    "invertedRule": 1
+  },
+  "by_basis": {
+    "proved": 1
+  },
+  "by_family_and_basis": {
+    "logic:proved": 1
+  }
+}
